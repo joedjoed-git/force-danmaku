@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>FORCE // DANMAKU — 횡스크롤 탄막 슈팅 프로토타입</title>
+  </head>
+  <body>
+    <div id="app">
+      <div class="stage-frame">
+        <canvas id="game-canvas" width="1280" height="720"></canvas>
+        <div id="mobile-controls" class="mobile-controls" aria-label="모바일 조작 버튼">
+          <button id="btn-slow" class="m-btn m-btn-slow" type="button">SLOW</button>
+          <button id="btn-force" class="m-btn m-btn-force" type="button">FORCE</button>
+          <button id="btn-bomb" class="m-btn m-btn-bomb" type="button">BOMB</button>
+          <button id="btn-charge" class="m-btn m-btn-charge" type="button">WAVE<br />HOLD</button>
+        </div>
+      </div>
+      <div class="controls-bar">
+        <span><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> 이동</span>
+        <span><kbd>Shift</kbd> 저속(피격판정)</span>
+        <span><kbd>마우스 이동</kbd> 조준(상시 사격)</span>
+        <span><kbd>좌클릭 홀드</kbd> / <kbd>Space</kbd> 차지 파동포(완충 자동발사)</span>
+        <span><kbd>우클릭</kbd> 봄(탄소거)</span>
+        <span><kbd>E</kbd> / <kbd>Q</kbd> / <kbd>X</kbd> / <kbd>휠클릭</kbd> 포스 사출·회수</span>
+        <span><kbd>P</kbd> 일시정지</span>
+        <span><kbd>R</kbd> 재시작</span>
+        <span><kbd>M</kbd> 음소거</span>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

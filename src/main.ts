@@ -1,0 +1,35 @@
+import './style.css';
+import { FIXED_DT } from './game/constants';
+import { GameEngine } from './game/engine';
+import { InputManager } from './game/input';
+import { GameRenderer } from './render/renderer';
+
+const canvas = document.getElementById('game-canvas') as HTMLCanvasElement | null;
+if (!canvas) {
+  throw new Error('Missing #game-canvas element');
+}
+
+const engine = new GameEngine();
+const input = new InputManager(canvas);
+const renderer = new GameRenderer(canvas);
+
+let lastTime = performance.now();
+let accumulator = 0;
+
+function frame(now: number): void {
+  const delta = Math.min(0.1, (now - lastTime) / 1000);
+  lastTime = now;
+  accumulator += delta;
+
+  // Fixed-timestep simulation (60Hz) for deterministic bullet patterns
+  while (accumulator >= FIXED_DT) {
+    const polled = input.poll();
+    engine.update(FIXED_DT, polled);
+    accumulator -= FIXED_DT;
+  }
+
+  renderer.render(engine.state);
+  requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);

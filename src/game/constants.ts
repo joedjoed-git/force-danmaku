@@ -1,0 +1,77 @@
+export const GAME_WIDTH = 1280;
+export const GAME_HEIGHT = 720;
+export const FIXED_DT = 1 / 60;
+
+export const PLAYER_CONFIG = {
+  startX: 180,
+  startY: GAME_HEIGHT / 2,
+  normalSpeed: 430,
+  focusSpeed: 190,
+  hitboxRadius: 3.5, // Classic CAVE tiny core hitbox
+  grazeRadius: 26,
+  visualRadius: 18,
+  fireInterval: 0.065, // Rapid arcade fire
+  maxChargeTime: 1.35, // Seconds for full Wave Cannon charge
+  minChargeTime: 0.35,
+  invulnDuration: 2.4,
+  startingLives: 3,
+  startingBombs: 3,
+  marginX: 28,
+  marginY: 28,
+} as const;
+
+export const FORCE_CONFIG = {
+  radius: 20, // Shield radius that blocks enemy bullets
+  attachOffsetX: 40, // Front/rear attach distance from player
+  launchSpeed: 760,
+  recallSpeed: 680,
+  floatTargetX: 520, // Where launched Force slows to a hover
+  fireInterval: 0.14,
+  contactDamagePerSec: 120,
+} as const;
+
+export const COLORS = {
+  bg: '#05070e',
+  grid: 'rgba(56, 189, 248, 0.06)',
+  playerHull: '#38bdf8',
+  playerTrim: '#e0f2fe',
+  playerCore: '#ffffff',
+  playerHitbox: '#f43f5e',
+  forceCore: '#fbbf24',
+  forceRing: '#f97316',
+  forceShield: 'rgba(251, 191, 36, 0.25)',
+  droneCore: '#34d399',
+  droneTrim: '#d1fae5',
+  bulletPlayer: '#38bdf8',
+  bulletForce: '#fbbf24',
+  bulletDrone: '#34d399',
+  waveBeamOuter: '#0ea5e9',
+  waveBeamInner: '#e0f2fe',
+  enemyBulletMagenta: '#f43f5e',
+  enemyBulletCyan: '#22d3ee',
+  enemyBulletAmber: '#f59e0b',
+  enemyBulletLime: '#a3e635',
+  enemyBulletViolet: '#c084fc',
+} as const;
+
+export interface CardRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export function getUpgradeCardRects(): CardRect[] {
+  const cardW = 300;
+  const cardH = 260;
+  const gap = 36;
+  const totalW = cardW * 3 + gap * 2;
+  const startX = (GAME_WIDTH - totalW) / 2;
+  const y = 250;
+  return [0, 1, 2].map((i) => ({
+    x: startX + i * (cardW + gap),
+    y,
+    w: cardW,
+    h: cardH,
+  }));
+}

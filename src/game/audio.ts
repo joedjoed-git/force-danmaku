@@ -1,0 +1,106 @@
+export class SoundEngine {
+  private ctx: AudioContext | null = null;
+  public muted = false;
+
+  private ensureContext(): AudioContext | null {
+    if (this.muted) return null;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+      }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+    return this.ctx;
+  }
+
+  private tone(
+    freq: number,
+    endFreq: number,
+    duration: number,
+    type: OscillatorType,
+    volume: number,
+  ): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  public shot(): void {
+    this.tone(860, 420, 0.045, 'triangle', 0.035);
+  }
+
+  public waveCannon(power: number): void {
+    const base = 220 + power * 260;
+    this.tone(base, 65, 0.35 + power * 0.2, 'sawtooth', 0.12);
+    this.tone(base * 2, 180, 0.25, 'square', 0.06);
+  }
+
+  public forceToggle(launching: boolean): void {
+    if (launching) {
+      this.tone(320, 920, 0.14, 'square', 0.07);
+    } else {
+      this.tone(740, 340, 0.14, 'triangle', 0.07);
+    }
+  }
+
+  public forceBlock(): void {
+    this.tone(1100, 620, 0.04, 'square', 0.03);
+  }
+
+  public graze(): void {
+    this.tone(1550, 1950, 0.03, 'sine', 0.035);
+  }
+
+  public enemyHit(): void {
+    this.tone(320, 210, 0.03, 'triangle', 0.025);
+  }
+
+  public enemyDestroy(large = false): void {
+    if (large) {
+      this.tone(160, 36, 0.38, 'sawtooth', 0.14);
+      this.tone(280, 70, 0.28, 'square', 0.08);
+    } else {
+      this.tone(240, 75, 0.13, 'sawtooth', 0.075);
+    }
+  }
+
+  public bossPhaseBreak(): void {
+    this.tone(180, 40, 0.55, 'sawtooth', 0.16);
+    this.tone(520, 110, 0.45, 'square', 0.09);
+  }
+
+  public playerHit(): void {
+    this.tone(140, 32, 0.45, 'sawtooth', 0.18);
+  }
+
+  public bomb(): void {
+    this.tone(240, 45, 0.65, 'sawtooth', 0.16);
+    this.tone(640, 120, 0.5, 'triangle', 0.1);
+  }
+
+  public warning(): void {
+    this.tone(440, 880, 0.22, 'sawtooth', 0.08);
+  }
+
+  public upgradeSelect(): void {
+    this.tone(523.25, 659.25, 0.12, 'triangle', 0.1);
+    setTimeout(() => this.tone(659.25, 1046.5, 0.18, 'triangle', 0.1), 85);
+  }
+}

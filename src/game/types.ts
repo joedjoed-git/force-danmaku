@@ -1,0 +1,220 @@
+export type GameMode = 'title' | 'playing' | 'paused' | 'upgrade' | 'gameover' | 'clear';
+
+export type UpgradeId = 'multishot' | 'power' | 'drone';
+
+export interface UpgradeOption {
+  id: UpgradeId;
+  keyLabel: string;
+  title: string;
+  subtitle: string;
+  desc: string;
+  accent: string;
+  currentLevel: number;
+}
+
+export interface PlayerUpgrades {
+  multishot: number;
+  power: number;
+  drones: number;
+}
+
+export interface OrbitDrone {
+  angle: number;
+  x: number;
+  y: number;
+  fireCooldown: number;
+}
+
+export type ForceState = 'attached_front' | 'attached_rear' | 'launching' | 'floating' | 'recalling';
+
+export type BulletShape = 'orb' | 'needle' | 'diamond';
+
+export interface InputState {
+  up: boolean;
+  down: boolean;
+  left: boolean;
+  right: boolean;
+  focus: boolean;
+  charge: boolean;
+  mouseX: number;
+  mouseY: number;
+  mouseLeftJustPressed: boolean;
+  isTouchMode: boolean;
+  touchMoveDx: number;
+  touchMoveDy: number;
+  digitJustPressed: number | null;
+  forceJustPressed: boolean;
+  bombJustPressed: boolean;
+  pauseJustPressed: boolean;
+  restartJustPressed: boolean;
+  muteJustPressed: boolean;
+  confirmJustPressed: boolean;
+}
+
+export interface Player {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  focusing: boolean;
+  aimX: number;
+  aimY: number;
+  aimAngle: number;
+  autoTargetActive: boolean;
+  autoTargetX: number;
+  autoTargetY: number;
+  fireCooldown: number;
+  chargeTime: number;
+  chargeCooldown: number;
+  isCharging: boolean;
+  invulnTimer: number;
+  lives: number;
+  bombs: number;
+  alive: boolean;
+  upgrades: PlayerUpgrades;
+}
+
+export interface ForcePod {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  state: ForceState;
+  angle: number;
+  fireCooldown: number;
+  hitFlash: number;
+  blockedCount: number;
+}
+
+export interface PlayerBullet {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  damage: number;
+  color: string;
+  fromForce: boolean;
+}
+
+export interface WaveBeam {
+  x: number;
+  y: number;
+  angle: number;
+  length: number;
+  halfHeight: number;
+  power: number; // 0..1 charge level
+  damagePerSec: number;
+  life: number;
+  maxLife: number;
+  cancelsBullets: boolean;
+}
+
+export interface EnemyBullet {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  color: string;
+  shape: BulletShape;
+  grazed: boolean;
+  age: number;
+}
+
+export type EnemyKind = 'drone' | 'turret' | 'gunship' | 'cruiser' | 'boss';
+
+export interface Enemy {
+  id: number;
+  kind: EnemyKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  baseY: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  score: number;
+  age: number;
+  fireTimer: number;
+  patternStep: number;
+  hitFlash: number;
+  // Boss-specific
+  phase: number;
+  maxPhases: number;
+  phaseHp: number[];
+  targetX: number;
+  targetY: number;
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  shape: 'circle' | 'spark' | 'ring';
+}
+
+export interface FloatingText {
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface Star {
+  x: number;
+  y: number;
+  speed: number;
+  size: number;
+  alpha: number;
+}
+
+export interface BombWave {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface GameState {
+  mode: GameMode;
+  stageNumber: number;
+  stageTime: number;
+  scrollX: number;
+  score: number;
+  highScore: number;
+  graze: number;
+  chain: number;
+  chainTimer: number;
+  shakeTimer: number;
+  shakeIntensity: number;
+  warningTimer: number;
+  bossSpawned: boolean;
+  stageEventIndex: number;
+  nextEnemyId: number;
+  muted: boolean;
+  upgradeOptions: UpgradeOption[];
+  hoveredUpgradeIndex: number;
+  player: Player;
+  force: ForcePod;
+  drones: OrbitDrone[];
+  playerBullets: PlayerBullet[];
+  waveBeams: WaveBeam[];
+  enemyBullets: EnemyBullet[];
+  enemies: Enemy[];
+  particles: Particle[];
+  floatingTexts: FloatingText[];
+  stars: Star[];
+  bombWaves: BombWave[];
+}

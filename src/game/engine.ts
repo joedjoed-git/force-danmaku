@@ -1,0 +1,1235 @@
+import { SoundEngine } from './audio';
+import { COLORS, FORCE_CONFIG, GAME_HEIGHT, GAME_WIDTH, getUpgradeCardRects, PLAYER_CONFIG } from './constants';
+import { fireAimedFan, fireCrossSpiral, fireRing } from './patterns';
+import { createEnemy, STAGE_EVENTS } from './stage';
+import { Enemy, GameState, InputState, Star, UpgradeId, UpgradeOption } from './types';
+
+function createStars(): Star[] {
+  const stars: Star[] = [];
+  for (let i = 0; i < 95; i++) {
+    const layer = i % 3;
+    stars.push({
+      x: Math.random() * GAME_WIDTH,
+      y: Math.random() * GAME_HEIGHT,
+      speed: layer === 0 ? 45 : layer === 1 ? 110 : 210,
+      size: layer === 0 ? 1.2 : layer === 1 ? 1.8 : 2.5,
+      alpha: layer === 0 ? 0.25 : layer === 1 ? 0.5 : 0.85,
+    });
+  }
+  return stars;
+}
+
+export function createInitialState(highScore = 0, muted = false): GameState {
+  return {
+    mode: 'title',
+    stageNumber: 1,
+    stageTime: 0,
+    scrollX: 0,
+    score: 0,
+    highScore,
+    graze: 0,
+    chain: 0,
+    chainTimer: 0,
+    shakeTimer: 0,
+    shakeIntensity: 0,
+    warningTimer: 0,
+    bossSpawned: false,
+    stageEventIndex: 0,
+    nextEnemyId: 1,
+    muted,
+    upgradeOptions: [],
+    hoveredUpgradeIndex: -1,
+    player: {
+      x: PLAYER_CONFIG.startX,
+      y: PLAYER_CONFIG.startY,
+      vx: 0,
+      vy: 0,
+      focusing: false,
+      aimX: GAME_WIDTH * 0.65,
+      aimY: PLAYER_CONFIG.startY,
+      aimAngle: 0,
+      autoTargetActive: false,
+      autoTargetX: GAME_WIDTH * 0.65,
+      autoTargetY: PLAYER_CONFIG.startY,
+      fireCooldown: 0,
+      chargeTime: 0,
+      chargeCooldown: 0,
+      isCharging: false,
+      invulnTimer: 1.5,
+      lives: PLAYER_CONFIG.startingLives,
+      bombs: PLAYER_CONFIG.startingBombs,
+      alive: true,
+      upgrades: {
+        multishot: 1,
+        power: 1,
+        drones: 0,
+      },
+    },
+    force: {
+      x: PLAYER_CONFIG.startX + FORCE_CONFIG.attachOffsetX,
+      y: PLAYER_CONFIG.startY,
+      vx: 0,
+      vy: 0,
+      state: 'attached_front',
+      angle: 0,
+      fireCooldown: 0,
+      hitFlash: 0,
+      blockedCount: 0,
+    },
+    drones: [],
+    playerBullets: [],
+    waveBeams: [],
+    enemyBullets: [],
+    enemies: [],
+    particles: [],
+    floatingTexts: [],
+    stars: createStars(),
+    bombWaves: [],
+  };
+}
+
+export class GameEngine {
+  public state: GameState;
+  public sound: SoundEngine;
+
+  constructor() {
+    this.sound = new SoundEngine();
+    this.state = createInitialState(0, false);
+  }
+
+  public startNewGame(): void {
+    const hs = Math.max(this.state.highScore, this.state.score);
+    const muted = this.state.muted;
+    this.state = createInitialState(hs, muted);
+    this.state.mode = 'playing';
+  }
+
+  public update(dt: number, input: InputState): void {
+    const s = this.state;
+
+    if (input.muteJustPressed) {
+      s.muted = !s.muted;
+      this.sound.muted = s.muted;
+    }
+
+    // Background stars always scroll smoothly
+    this.updateStars(dt, s.mode === 'playing' ? 1 : 0.35);
+
+    if (s.mode === 'title') {
+      s.player.aimX = input.mouseX;
+      s.player.aimY = input.mouseY;
+      if (input.confirmJustPressed) {
+        this.startNewGame();
+        this.state.player.chargeCooldown = 0.25;
+      }
+      return;
+    }
+
+    if (s.mode === 'paused') {
+      if (input.pauseJustPressed) {
+        s.mode = 'playing';
+      } else if (input.restartJustPressed) {
+        this.startNewGame();
+      }
+      return;
+    }
+
+    if (s.mode === 'upgrade') {
+      s.player.aimX = input.mouseX;
+      s.player.aimY = input.mouseY;
+      this.updateParticles(dt);
+      this.updateFloatingTexts(dt);
+      this.updateUpgradeSelection(input);
+      return;
+    }
+
+    if (s.mode === 'gameover' || s.mode === 'clear') {
+      s.player.aimX = input.mouseX;
+      s.player.aimY = input.mouseY;
+      this.updateParticles(dt);
+      if (input.restartJustPressed || input.confirmJustPressed) {
+        this.startNewGame();
+        this.state.player.chargeCooldown = 0.25;
+      }
+      return;
+    }
+
+    // Playing mode
+    if (input.pauseJustPressed) {
+      s.mode = 'paused';
+      return;
+    }
+    if (input.restartJustPressed) {
+      this.startNewGame();
+      return;
+    }
+
+    s.stageTime += dt;
+    s.scrollX += 140 * dt;
+
+    if (s.shakeTimer > 0) {
+      s.shakeTimer = Math.max(0, s.shakeTimer - dt);
+    }
+    if (s.warningTimer > 0) {
+      s.warningTimer = Math.max(0, s.warningTimer - dt);
+    }
+    if (s.chainTimer > 0) {
+      s.chainTimer -= dt;
+      if (s.chainTimer <= 0) {
+        s.chain = 0;
+      }
+    }
+
+    this.processStageTimeline();
+    this.updatePlayer(dt, input);
+    this.updateForcePod(dt, input);
+    this.updateDrones(dt);
+    this.updatePlayerBullets(dt);
+    this.updateWaveBeams(dt);
+    this.updateEnemies(dt);
+    this.updateEnemyBullets(dt);
+    this.updateBombWaves(dt);
+    this.updateParticles(dt);
+    this.updateFloatingTexts(dt);
+
+    if (s.score > s.highScore) {
+      s.highScore = s.score;
+    }
+  }
+
+  private updateStars(dt: number, speedScale: number): void {
+    for (const star of this.state.stars) {
+      star.x -= star.speed * speedScale * dt;
+      if (star.x < -4) {
+        star.x = GAME_WIDTH + 4;
+        star.y = Math.random() * GAME_HEIGHT;
+      }
+    }
+  }
+
+  private processStageTimeline(): void {
+    const s = this.state;
+    while (
+      s.stageEventIndex < STAGE_EVENTS.length &&
+      s.stageTime >= STAGE_EVENTS[s.stageEventIndex].time
+    ) {
+      const ev = STAGE_EVENTS[s.stageEventIndex];
+      s.stageEventIndex++;
+
+      if (ev.kind === 'warning') {
+        s.warningTimer = 2.4;
+        this.sound.warning();
+        continue;
+      }
+
+      if (ev.kind === 'boss') {
+        s.bossSpawned = true;
+        s.enemies.push(
+          createEnemy(s.nextEnemyId++, 'boss', GAME_WIDTH + 100, GAME_HEIGHT / 2, s.stageNumber),
+        );
+        continue;
+      }
+
+      const count = (ev.count ?? 1) + (ev.kind === 'drone' ? Math.min(3, s.stageNumber - 1) : 0);
+      const baseY = ev.y ?? GAME_HEIGHT / 2;
+      const spacingY = ev.spacingY ?? 0;
+
+      for (let i = 0; i < count; i++) {
+        const spawnX = GAME_WIDTH + 40 + i * 52;
+        const spawnY = Math.max(60, Math.min(GAME_HEIGHT - 60, baseY + i * spacingY));
+        s.enemies.push(createEnemy(s.nextEnemyId++, ev.kind, spawnX, spawnY, s.stageNumber));
+      }
+    }
+  }
+
+  private updatePlayer(dt: number, input: InputState): void {
+    const p = this.state.player;
+    if (!p.alive) return;
+
+    if (p.invulnTimer > 0) {
+      p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+    }
+
+    p.focusing = input.focus;
+    const speed = p.focusing ? PLAYER_CONFIG.focusSpeed : PLAYER_CONFIG.normalSpeed;
+
+    let dx = 0;
+    let dy = 0;
+    if (input.left) dx -= 1;
+    if (input.right) dx += 1;
+    if (input.up) dy -= 1;
+    if (input.down) dy += 1;
+
+    if (dx !== 0 && dy !== 0) {
+      const inv = 1 / Math.SQRT2;
+      dx *= inv;
+      dy *= inv;
+    }
+
+    p.vx = dx * speed;
+    p.vy = dy * speed;
+    const touchScale = p.focusing ? 0.55 : 1.08;
+    const nextX = p.x + p.vx * dt + input.touchMoveDx * touchScale;
+    const nextY = p.y + p.vy * dt + input.touchMoveDy * touchScale;
+    p.x = Math.max(PLAYER_CONFIG.marginX, Math.min(GAME_WIDTH - PLAYER_CONFIG.marginX, nextX));
+    p.y = Math.max(PLAYER_CONFIG.marginY, Math.min(GAME_HEIGHT - PLAYER_CONFIG.marginY, nextY));
+
+    // Aiming: Auto-target nearest enemy on mobile/touch, mouse cursor on desktop
+    if (input.isTouchMode) {
+      let nearest: Enemy | null = null;
+      let bestDistSq = Infinity;
+      for (const e of this.state.enemies) {
+        if (e.x > GAME_WIDTH + 30 || e.x < -30) continue;
+        const ex = e.x - p.x;
+        const ey = e.y - p.y;
+        const dSq = ex * ex + ey * ey;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          nearest = e;
+        }
+      }
+      if (nearest) {
+        p.autoTargetActive = true;
+        p.autoTargetX = nearest.x;
+        p.autoTargetY = nearest.y;
+        p.aimX = nearest.x;
+        p.aimY = nearest.y;
+        p.aimAngle = Math.atan2(nearest.y - p.y, nearest.x - p.x);
+      } else {
+        p.autoTargetActive = false;
+        p.aimAngle = 0;
+        p.aimX = Math.min(GAME_WIDTH - 40, p.x + 260);
+        p.aimY = p.y;
+      }
+    } else {
+      p.autoTargetActive = false;
+      p.aimX = input.mouseX;
+      p.aimY = input.mouseY;
+      p.aimAngle = Math.atan2(p.aimY - p.y, p.aimX - p.x);
+    }
+
+    // Bomb trigger (Right click or V/B)
+    if (input.bombJustPressed && p.bombs > 0) {
+      this.triggerBomb();
+    }
+
+    // Charge Wave Cannon: Hold left click (or Space) -> auto-fires at 100% charge!
+    if (p.chargeCooldown > 0) {
+      p.chargeCooldown = Math.max(0, p.chargeCooldown - dt);
+    }
+
+    if (input.charge && p.chargeCooldown <= 0) {
+      p.isCharging = true;
+      p.chargeTime = Math.min(PLAYER_CONFIG.maxChargeTime, p.chargeTime + dt);
+      if (p.chargeTime >= PLAYER_CONFIG.maxChargeTime) {
+        this.fireWaveCannon(1);
+        p.chargeTime = 0;
+        p.isCharging = false;
+        p.chargeCooldown = 0.42;
+      }
+    } else if (p.isCharging) {
+      if (p.chargeTime >= PLAYER_CONFIG.minChargeTime) {
+        const power = Math.min(
+          1,
+          (p.chargeTime - PLAYER_CONFIG.minChargeTime) /
+            (PLAYER_CONFIG.maxChargeTime - PLAYER_CONFIG.minChargeTime),
+        );
+        this.fireWaveCannon(power);
+        p.chargeCooldown = 0.22;
+      }
+      p.isCharging = false;
+      p.chargeTime = 0;
+    }
+
+    // Always-on auto-fire main shot toward mouse cursor
+    p.fireCooldown = Math.max(0, p.fireCooldown - dt);
+    if (p.fireCooldown <= 0) {
+      p.fireCooldown = PLAYER_CONFIG.fireInterval;
+      this.firePlayerMainShot();
+    }
+  }
+
+  private getPowerMultiplier(): number {
+    return 1 + (this.state.player.upgrades.power - 1) * 0.35;
+  }
+
+  private firePlayerMainShot(): void {
+    const p = this.state.player;
+    const bullets = this.state.playerBullets;
+    const speed = 1120;
+    const a = p.aimAngle;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    const perpX = -sin;
+    const perpY = cos;
+    const muzzleX = p.x + cos * 18;
+    const muzzleY = p.y + sin * 18;
+
+    const count = p.upgrades.multishot;
+    const dmgMult = this.getPowerMultiplier();
+    const radius = Math.min(8, 4.5 + (p.upgrades.power - 1) * 0.65);
+
+    if (count === 1) {
+      // Humble 1-stream starter shot so upgrades feel impactful!
+      bullets.push({
+        x: muzzleX,
+        y: muzzleY,
+        vx: cos * speed,
+        vy: sin * speed,
+        radius,
+        damage: (p.focusing ? 12 : 10.5) * dmgMult,
+        color: COLORS.bulletPlayer,
+        fromForce: false,
+      });
+    } else if (p.focusing) {
+      // Tight parallel high-DPS streams
+      const spacing = 8;
+      const halfSpan = ((count - 1) * spacing) / 2;
+      for (let i = 0; i < count; i++) {
+        const offset = i * spacing - halfSpan;
+        bullets.push({
+          x: muzzleX + perpX * offset,
+          y: muzzleY + perpY * offset,
+          vx: cos * speed,
+          vy: sin * speed,
+          radius,
+          damage: 9.5 * dmgMult,
+          color: COLORS.bulletPlayer,
+          fromForce: false,
+        });
+      }
+    } else {
+      // Symmetric spread fan around mouse cursor
+      const step = 0.11;
+      const halfSpan = ((count - 1) * step) / 2;
+      for (let i = 0; i < count; i++) {
+        const angle = a + i * step - halfSpan;
+        bullets.push({
+          x: muzzleX,
+          y: muzzleY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          radius,
+          damage: 8.5 * dmgMult,
+          color: COLORS.bulletPlayer,
+          fromForce: false,
+        });
+      }
+    }
+    this.sound.shot();
+  }
+
+  private fireWaveCannon(power: number): void {
+    const p = this.state.player;
+    const dmgMult = this.getPowerMultiplier();
+    const halfHeight = 14 + power * 26;
+    const maxLife = 0.28 + power * 0.24;
+    const cancelsBullets = power >= 0.72;
+    const cos = Math.cos(p.aimAngle);
+    const sin = Math.sin(p.aimAngle);
+
+    this.state.waveBeams.push({
+      x: p.x + cos * 22,
+      y: p.y + sin * 22,
+      angle: p.aimAngle,
+      length: 1550,
+      halfHeight,
+      power,
+      damagePerSec: (360 + power * 520) * dmgMult,
+      life: maxLife,
+      maxLife,
+      cancelsBullets,
+    });
+
+    this.addShake(0.18 + power * 0.14, 4 + power * 6);
+    this.sound.waveCannon(power);
+    this.spawnBurst(p.x + cos * 26, p.y + sin * 26, COLORS.waveBeamOuter, 14, 240);
+  }
+
+  private updateDrones(dt: number): void {
+    const s = this.state;
+    const p = s.player;
+    if (!p.alive || s.drones.length === 0) return;
+
+    const orbitRadius = 54;
+    const orbitSpeed = 2.6;
+    const dmgMult = this.getPowerMultiplier();
+
+    for (const drone of s.drones) {
+      drone.angle += orbitSpeed * dt;
+      drone.x = p.x + Math.cos(drone.angle) * orbitRadius;
+      drone.y = p.y + Math.sin(drone.angle) * orbitRadius;
+      drone.fireCooldown = Math.max(0, drone.fireCooldown - dt);
+
+      if (drone.fireCooldown <= 0) {
+        drone.fireCooldown = 0.36;
+
+        // Auto-target nearest enemy on screen; fallback to player's aimAngle
+        let targetAngle = p.aimAngle;
+        let bestDistSq = Infinity;
+        for (const e of s.enemies) {
+          if (e.x > GAME_WIDTH + 20) continue;
+          const dx = e.x - drone.x;
+          const dy = e.y - drone.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            targetAngle = Math.atan2(dy, dx);
+          }
+        }
+
+        const spd = 980;
+        s.playerBullets.push({
+          x: drone.x,
+          y: drone.y,
+          vx: Math.cos(targetAngle) * spd,
+          vy: Math.sin(targetAngle) * spd,
+          radius: 4.5,
+          damage: 9.5 * dmgMult,
+          color: COLORS.bulletDrone,
+          fromForce: false,
+        });
+      }
+    }
+  }
+
+  private enterUpgradeSelection(): void {
+    const s = this.state;
+    const p = s.player;
+    const u = p.upgrades;
+
+    // Refill 1 bomb up to 3 on stage clear
+    p.bombs = Math.min(3, p.bombs + 1);
+    p.chargeTime = 0;
+    p.isCharging = false;
+
+    const options: UpgradeOption[] = [
+      {
+        id: 'multishot',
+        keyLabel: '1',
+        title: '발사체 증가',
+        subtitle: `MULTISHOT  Lv.${u.multishot} → Lv.${u.multishot + 1}`,
+        desc: '메인 샷의 동시 발사 줄기가\n+1 증가합니다. (집중 시 평행 연사)',
+        accent: '#38bdf8',
+        currentLevel: u.multishot,
+      },
+      {
+        id: 'power',
+        keyLabel: '2',
+        title: '공격력 강화',
+        subtitle: `POWER  Lv.${u.power} → Lv.${u.power + 1}`,
+        desc: '메인 샷, 파동포, 호위 드론의\n화력이 +35% 상승합니다.',
+        accent: '#f43f5e',
+        currentLevel: u.power,
+      },
+      {
+        id: 'drone',
+        keyLabel: '3',
+        title: '호위 드론 추가',
+        subtitle: `ORBIT DRONE  ${u.drones}기 → ${u.drones + 1}기`,
+        desc: '기체 주위를 선회하며 가까운 적을\n자동 조준 공격하는 드론을 추가합니다.',
+        accent: '#34d399',
+        currentLevel: u.drones,
+      },
+    ];
+
+    s.upgradeOptions = options;
+    s.hoveredUpgradeIndex = -1;
+    s.mode = 'upgrade';
+  }
+
+  private updateUpgradeSelection(input: InputState): void {
+    const s = this.state;
+    const rects = getUpgradeCardRects();
+
+    let hovered = -1;
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i];
+      if (
+        input.mouseX >= r.x &&
+        input.mouseX <= r.x + r.w &&
+        input.mouseY >= r.y &&
+        input.mouseY <= r.y + r.h
+      ) {
+        hovered = i;
+        break;
+      }
+    }
+    s.hoveredUpgradeIndex = hovered;
+
+    if (input.digitJustPressed !== null && input.digitJustPressed >= 1 && input.digitJustPressed <= 3) {
+      const opt = s.upgradeOptions[input.digitJustPressed - 1];
+      if (opt) {
+        this.applyUpgradeAndNextStage(opt.id);
+      }
+      return;
+    }
+
+    if (input.mouseLeftJustPressed && hovered >= 0) {
+      const opt = s.upgradeOptions[hovered];
+      if (opt) {
+        this.applyUpgradeAndNextStage(opt.id);
+      }
+    }
+  }
+
+  private applyUpgradeAndNextStage(id: UpgradeId): void {
+    const s = this.state;
+    const p = s.player;
+
+    if (id === 'multishot') {
+      p.upgrades.multishot += 1;
+    } else if (id === 'power') {
+      p.upgrades.power += 1;
+    } else if (id === 'drone') {
+      p.upgrades.drones += 1;
+      // Rebuild evenly spaced orbit drones around player
+      const total = p.upgrades.drones;
+      const baseAngle = s.drones.length > 0 ? s.drones[0].angle : 0;
+      s.drones = [];
+      for (let i = 0; i < total; i++) {
+        const angle = baseAngle + (i * Math.PI * 2) / total;
+        s.drones.push({
+          angle,
+          x: p.x + Math.cos(angle) * 54,
+          y: p.y + Math.sin(angle) * 54,
+          fireCooldown: 0.12 * i,
+        });
+      }
+    }
+
+    this.sound.upgradeSelect();
+
+    // Advance to next stage
+    s.stageNumber += 1;
+    s.stageTime = 0;
+    s.stageEventIndex = 0;
+    s.bossSpawned = false;
+    s.warningTimer = 0;
+    s.enemies.length = 0;
+    s.enemyBullets.length = 0;
+    s.waveBeams.length = 0;
+    p.invulnTimer = 1.6;
+    p.chargeCooldown = 0.35;
+    s.mode = 'playing';
+
+    this.addFloatingText(GAME_WIDTH * 0.5, GAME_HEIGHT * 0.36, `STAGE ${s.stageNumber} START!`, '#38bdf8');
+  }
+
+  private triggerBomb(): void {
+    const s = this.state;
+    const p = s.player;
+    p.bombs -= 1;
+    p.invulnTimer = Math.max(p.invulnTimer, 2.2);
+
+    s.bombWaves.push({
+      x: p.x,
+      y: p.y,
+      radius: 20,
+      maxRadius: 1500,
+      life: 0.65,
+      maxLife: 0.65,
+    });
+
+    // Clear all enemy bullets into score!
+    const cleared = s.enemyBullets.length;
+    for (const b of s.enemyBullets) {
+      this.spawnSpark(b.x, b.y, '#38bdf8', 2);
+    }
+    s.enemyBullets.length = 0;
+
+    if (cleared > 0) {
+      const bonus = cleared * 50;
+      s.score += bonus;
+      this.addFloatingText(p.x, p.y - 36, `BULLET CANCEL +${bonus}`, '#38bdf8');
+    }
+
+    // Damage all enemies on screen
+    for (const e of s.enemies) {
+      this.damageEnemy(e, 220);
+    }
+
+    this.addShake(0.45, 11);
+    this.sound.bomb();
+  }
+
+  private updateForcePod(dt: number, input: InputState): void {
+    const s = this.state;
+    const p = s.player;
+    const f = s.force;
+
+    f.angle += dt * (f.state === 'launching' ? 12 : 4.2);
+    if (f.hitFlash > 0) f.hitFlash = Math.max(0, f.hitFlash - dt);
+
+    // Toggle launch / recall
+    if (input.forceJustPressed) {
+      if (f.state === 'attached_front') {
+        f.state = 'launching';
+        f.vx = FORCE_CONFIG.launchSpeed;
+        f.vy = 0;
+        this.sound.forceToggle(true);
+        this.spawnBurst(f.x, f.y, COLORS.forceCore, 10, 180);
+      } else if (f.state === 'attached_rear') {
+        f.state = 'launching';
+        f.vx = -FORCE_CONFIG.launchSpeed * 0.75;
+        f.vy = 0;
+        this.sound.forceToggle(true);
+        this.spawnBurst(f.x, f.y, COLORS.forceCore, 10, 180);
+      } else if (f.state === 'floating' || f.state === 'launching') {
+        f.state = 'recalling';
+        this.sound.forceToggle(false);
+      } else if (f.state === 'recalling') {
+        f.state = 'floating';
+        f.vx = 0;
+        f.vy = 0;
+      }
+    }
+
+    if (f.state === 'attached_front') {
+      f.x = p.x + FORCE_CONFIG.attachOffsetX;
+      f.y = p.y;
+    } else if (f.state === 'attached_rear') {
+      f.x = p.x - FORCE_CONFIG.attachOffsetX;
+      f.y = p.y;
+    } else if (f.state === 'launching') {
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      f.vx *= Math.pow(0.08, dt);
+      if (Math.abs(f.vx) < 90 || f.x > GAME_WIDTH - 140 || f.x < 70) {
+        f.state = 'floating';
+        f.vx = 0;
+        f.vy = 0;
+      }
+    } else if (f.state === 'floating') {
+      // Gently track player's Y position like R-Type Force
+      const dy = p.y - f.y;
+      f.y += Math.max(-220, Math.min(220, dy * 3.2)) * dt;
+      f.x = Math.max(60, Math.min(GAME_WIDTH - 90, f.x));
+      f.y = Math.max(40, Math.min(GAME_HEIGHT - 40, f.y));
+    } else if (f.state === 'recalling') {
+      const dx = p.x - f.x;
+      const dy = p.y - f.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < FORCE_CONFIG.attachOffsetX + 12) {
+        f.state = f.x >= p.x ? 'attached_front' : 'attached_rear';
+        f.vx = 0;
+        f.vy = 0;
+        this.spawnBurst(f.x, f.y, COLORS.forceCore, 8, 120);
+      } else {
+        f.x += (dx / dist) * FORCE_CONFIG.recallSpeed * dt;
+        f.y += (dy / dist) * FORCE_CONFIG.recallSpeed * dt;
+      }
+    }
+
+    // Force Pod auto-fires alongside player (aimed toward cursor or rear when rear-docked)
+    f.fireCooldown = Math.max(0, f.fireCooldown - dt);
+    if (p.alive && f.fireCooldown <= 0) {
+      f.fireCooldown = FORCE_CONFIG.fireInterval;
+      const aimAngle =
+        f.state === 'attached_rear'
+          ? Math.PI
+          : Math.atan2(p.aimY - f.y, p.aimX - f.x);
+      const spd = 960;
+      const cos = Math.cos(aimAngle);
+      const sin = Math.sin(aimAngle);
+      s.playerBullets.push({
+        x: f.x + cos * 14,
+        y: f.y + sin * 14,
+        vx: cos * spd,
+        vy: sin * spd,
+        radius: 5,
+        damage: 12,
+        color: COLORS.bulletForce,
+        fromForce: true,
+      });
+      if (f.state === 'floating' || f.state === 'launching') {
+        const spread = 0.28;
+        s.playerBullets.push(
+          { x: f.x, y: f.y, vx: Math.cos(aimAngle - spread) * 840, vy: Math.sin(aimAngle - spread) * 840, radius: 4, damage: 8, color: COLORS.bulletForce, fromForce: true },
+          { x: f.x, y: f.y, vx: Math.cos(aimAngle + spread) * 840, vy: Math.sin(aimAngle + spread) * 840, radius: 4, damage: 8, color: COLORS.bulletForce, fromForce: true },
+        );
+      }
+    }
+
+    // Force Pod contact damage against enemies
+    for (const e of s.enemies) {
+      const dist = Math.hypot(e.x - f.x, e.y - f.y);
+      if (dist < e.radius + FORCE_CONFIG.radius) {
+        this.damageEnemy(e, FORCE_CONFIG.contactDamagePerSec * dt);
+        f.hitFlash = 0.08;
+        if (Math.random() < 0.35) {
+          this.spawnSpark((e.x + f.x) * 0.5, (e.y + f.y) * 0.5, COLORS.forceCore, 1);
+        }
+      }
+    }
+  }
+
+  private updatePlayerBullets(dt: number): void {
+    const s = this.state;
+    const next = [];
+    for (const b of s.playerBullets) {
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (b.x < -40 || b.x > GAME_WIDTH + 40 || b.y < -40 || b.y > GAME_HEIGHT + 40) {
+        continue;
+      }
+
+      let hit = false;
+      for (const e of s.enemies) {
+        const dx = b.x - e.x;
+        const dy = b.y - e.y;
+        const r = b.radius + e.radius;
+        if (dx * dx + dy * dy <= r * r) {
+          this.damageEnemy(e, b.damage);
+          this.spawnSpark(b.x, b.y, b.color, 2);
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) {
+        next.push(b);
+      }
+    }
+    s.playerBullets = next;
+  }
+
+  private updateWaveBeams(dt: number): void {
+    const s = this.state;
+    const p = s.player;
+    const aliveBeams = [];
+
+    for (const beam of s.waveBeams) {
+      beam.life -= dt;
+      if (beam.life <= 0) continue;
+
+      // Track player's position and aim angle smoothly during beam emission
+      const cos = Math.cos(beam.angle);
+      const sin = Math.sin(beam.angle);
+      beam.x = p.x + cos * 22;
+      beam.y = p.y + sin * 22;
+
+      // Piercing damage to all enemies in angled beam corridor
+      for (const e of s.enemies) {
+        const dx = e.x - beam.x;
+        const dy = e.y - beam.y;
+        const proj = dx * cos + dy * sin;
+        const perp = Math.abs(-dx * sin + dy * cos);
+        if (proj >= -e.radius && proj <= beam.length + e.radius && perp <= beam.halfHeight + e.radius) {
+          this.damageEnemy(e, beam.damagePerSec * dt);
+          if (Math.random() < 0.5) {
+            this.spawnSpark(e.x - cos * e.radius * 0.6, e.y - sin * e.radius * 0.6, COLORS.waveBeamInner, 2);
+          }
+        }
+      }
+
+      // Full-charge Wave Cannon cancels enemy bullets in its path!
+      if (beam.cancelsBullets) {
+        const remaining = [];
+        for (const eb of s.enemyBullets) {
+          const dx = eb.x - beam.x;
+          const dy = eb.y - beam.y;
+          const proj = dx * cos + dy * sin;
+          const perp = Math.abs(-dx * sin + dy * cos);
+          if (proj >= -eb.radius && proj <= beam.length + eb.radius && perp <= beam.halfHeight + eb.radius) {
+            this.spawnSpark(eb.x, eb.y, COLORS.waveBeamInner, 2);
+            s.score += 25;
+          } else {
+            remaining.push(eb);
+          }
+        }
+        s.enemyBullets = remaining;
+      }
+
+      aliveBeams.push(beam);
+    }
+
+    s.waveBeams = aliveBeams;
+  }
+
+  private updateEnemies(dt: number): void {
+    const s = this.state;
+    const p = s.player;
+    const survivors: Enemy[] = [];
+
+    for (const e of s.enemies) {
+      if (e.hp <= 0) continue;
+      e.age += dt;
+      if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+
+      this.updateEnemyBehavior(e, dt, p.x, p.y);
+
+      // Remove off-screen non-boss enemies
+      if (e.kind !== 'boss' && (e.x < -120 || e.y < -120 || e.y > GAME_HEIGHT + 120)) {
+        continue;
+      }
+
+      // Player body collision with enemy
+      if (p.alive && p.invulnTimer <= 0) {
+        const dist = Math.hypot(e.x - p.x, e.y - p.y);
+        if (dist < e.radius * 0.78 + PLAYER_CONFIG.hitboxRadius) {
+          this.onPlayerHit();
+        }
+      }
+
+      survivors.push(e);
+    }
+
+    s.enemies = survivors;
+  }
+
+  private updateEnemyBehavior(e: Enemy, dt: number, px: number, py: number): void {
+    const bullets = this.state.enemyBullets;
+
+    if (e.kind === 'drone') {
+      e.x += e.vx * dt;
+      e.y = e.baseY + Math.sin(e.age * 4.2) * 55;
+      e.fireTimer -= dt;
+      if (e.fireTimer <= 0 && e.x < GAME_WIDTH - 40 && e.x > 160) {
+        e.fireTimer = 1.55;
+        fireAimedFan(bullets, e.x - 10, e.y, px, py, 1, 0, 270, 5.5, COLORS.enemyBulletMagenta, 'orb');
+      }
+      return;
+    }
+
+    if (e.kind === 'turret') {
+      e.x += e.vx * dt;
+      e.fireTimer -= dt;
+      if (e.fireTimer <= 0 && e.x < GAME_WIDTH - 40 && e.x > 120) {
+        e.fireTimer = 1.35;
+        fireAimedFan(bullets, e.x - 12, e.y, px, py, 3, 0.36, 260, 6, COLORS.enemyBulletAmber, 'needle');
+      }
+      return;
+    }
+
+    if (e.kind === 'gunship') {
+      if (e.x > e.targetX) {
+        e.x += e.vx * dt;
+      } else {
+        e.x -= 28 * dt;
+        e.y = e.baseY + Math.sin(e.age * 2.2) * 42;
+      }
+      e.fireTimer -= dt;
+      if (e.fireTimer <= 0 && e.x < GAME_WIDTH - 20) {
+        e.fireTimer = 1.15;
+        e.patternStep++;
+        if (e.patternStep % 2 === 0) {
+          fireAimedFan(bullets, e.x - 18, e.y, px, py, 5, 0.72, 275, 6, COLORS.enemyBulletCyan, 'needle');
+        } else {
+          fireRing(bullets, e.x, e.y, 10, e.age * 0.8, 210, 5.5, COLORS.enemyBulletMagenta, 'orb');
+        }
+      }
+      return;
+    }
+
+    if (e.kind === 'cruiser') {
+      if (e.x > e.targetX) {
+        e.x += e.vx * dt;
+      } else {
+        e.y = e.baseY + Math.sin(e.age * 1.4) * 90;
+        if (e.age > 9.5) {
+          e.x -= 90 * dt;
+        }
+      }
+      e.fireTimer -= dt;
+      if (e.fireTimer <= 0 && e.x < GAME_WIDTH - 30) {
+        e.fireTimer = 0.24;
+        e.patternStep++;
+        const angle = e.patternStep * 0.38;
+        fireRing(bullets, e.x - 10, e.y, 6, angle, 225, 6, COLORS.enemyBulletViolet, 'diamond');
+        if (e.patternStep % 7 === 0) {
+          fireAimedFan(bullets, e.x - 20, e.y, px, py, 5, 0.55, 310, 6, COLORS.enemyBulletAmber, 'needle');
+        }
+      }
+      return;
+    }
+
+    if (e.kind === 'boss') {
+      // Smooth entry into arena
+      if (e.x > e.targetX) {
+        e.x += (e.targetX - e.x) * Math.min(1, dt * 2.6);
+      } else {
+        e.y = GAME_HEIGHT / 2 + Math.sin(e.age * (e.phase === 0 ? 1.1 : 1.65)) * 175;
+        e.x = e.targetX + Math.cos(e.age * 0.8) * 35;
+      }
+
+      e.fireTimer -= dt;
+      if (e.fireTimer <= 0 && e.x <= e.targetX + 60) {
+        e.patternStep++;
+        if (e.phase === 0) {
+          // Phase 1: Counter-rotating cross spiral + periodic aimed 5-way fan
+          e.fireTimer = 0.16;
+          fireCrossSpiral(
+            bullets,
+            e.x - 18,
+            e.y,
+            5,
+            e.patternStep * 0.23,
+            235,
+            6,
+            COLORS.enemyBulletMagenta,
+            COLORS.enemyBulletCyan,
+          );
+          if (e.patternStep % 9 === 0) {
+            fireAimedFan(bullets, e.x - 32, e.y, px, py, 5, 0.62, 315, 6.5, COLORS.enemyBulletAmber, 'needle');
+          }
+        } else {
+          // Phase 2: Dense CAVE-style curtain rings + dual wing aimed bursts
+          e.fireTimer = 0.22;
+          fireRing(
+            bullets,
+            e.x - 10,
+            e.y,
+            16,
+            e.patternStep * 0.19,
+            245,
+            5.8,
+            e.patternStep % 2 === 0 ? COLORS.enemyBulletMagenta : COLORS.enemyBulletViolet,
+            'orb',
+          );
+          if (e.patternStep % 5 === 0) {
+            fireAimedFan(bullets, e.x - 20, e.y - 44, px, py, 3, 0.34, 320, 6, COLORS.enemyBulletCyan, 'needle');
+            fireAimedFan(bullets, e.x - 20, e.y + 44, px, py, 3, 0.34, 320, 6, COLORS.enemyBulletCyan, 'needle');
+          }
+        }
+      }
+    }
+  }
+
+  private damageEnemy(e: Enemy, amount: number): void {
+    if (e.hp <= 0) return;
+    e.hp -= amount;
+    e.hitFlash = 0.06;
+
+    if (e.hp <= 0) {
+      // Boss phase transition!
+      if (e.kind === 'boss' && e.phase + 1 < e.maxPhases) {
+        e.phase += 1;
+        e.hp = e.phaseHp[e.phase];
+        e.maxHp = e.phaseHp[e.phase];
+        e.patternStep = 0;
+        e.fireTimer = 0.9;
+        this.cancelAllEnemyBullets(100);
+        this.addShake(0.4, 10);
+        this.sound.bossPhaseBreak();
+        this.spawnBurst(e.x, e.y, COLORS.enemyBulletAmber, 34, 340);
+        this.addFloatingText(e.x, e.y - 60, 'PHASE BREAK!', '#fbbf24');
+        return;
+      }
+
+      // Destroyed
+      const s = this.state;
+      s.chain += 1;
+      s.chainTimer = 3.0;
+      const gained = Math.round(e.score * (1 + Math.min(2, s.chain * 0.08)));
+      s.score += gained;
+
+      const isLarge = e.kind === 'cruiser' || e.kind === 'boss';
+      this.sound.enemyDestroy(isLarge);
+      this.spawnBurst(e.x, e.y, isLarge ? '#fbbf24' : '#38bdf8', isLarge ? 36 : 16, isLarge ? 320 : 210);
+      this.addFloatingText(e.x, e.y - 14, `+${gained}`, '#e0f2fe');
+
+      if (e.kind === 'boss') {
+        this.cancelAllEnemyBullets(150);
+        this.addShake(0.75, 15);
+        this.enterUpgradeSelection();
+      } else if (isLarge) {
+        this.addShake(0.22, 6);
+      }
+    }
+  }
+
+  private cancelAllEnemyBullets(pointsPerBullet: number): void {
+    const s = this.state;
+    const count = s.enemyBullets.length;
+    for (const b of s.enemyBullets) {
+      this.spawnSpark(b.x, b.y, '#fbbf24', 2);
+    }
+    s.enemyBullets.length = 0;
+    if (count > 0) {
+      const bonus = count * pointsPerBullet;
+      s.score += bonus;
+      this.addFloatingText(GAME_WIDTH * 0.5, 160, `CANCEL BONUS +${bonus}`, '#fbbf24');
+    }
+  }
+
+  private updateEnemyBullets(dt: number): void {
+    const s = this.state;
+    const p = s.player;
+    const f = s.force;
+    const next = [];
+
+    for (const b of s.enemyBullets) {
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.age += dt;
+
+      if (b.x < -30 || b.x > GAME_WIDTH + 30 || b.y < -30 || b.y > GAME_HEIGHT + 30) {
+        continue;
+      }
+
+      // 1) Force Pod physical bullet shield!
+      const fdx = b.x - f.x;
+      const fdy = b.y - f.y;
+      const fr = FORCE_CONFIG.radius + b.radius;
+      if (fdx * fdx + fdy * fdy <= fr * fr) {
+        f.hitFlash = 0.08;
+        f.blockedCount += 1;
+        s.score += 30;
+        this.sound.forceBlock();
+        this.spawnSpark(b.x, b.y, COLORS.forceCore, 3);
+        continue;
+      }
+
+      // 2) Player hitbox & graze check
+      if (p.alive) {
+        const pdx = b.x - p.x;
+        const pdy = b.y - p.y;
+        const distSq = pdx * pdx + pdy * pdy;
+
+        const hitR = PLAYER_CONFIG.hitboxRadius + b.radius * 0.68;
+        if (p.invulnTimer <= 0 && distSq <= hitR * hitR) {
+          this.onPlayerHit();
+          continue;
+        }
+
+        const grazeR = PLAYER_CONFIG.grazeRadius + b.radius;
+        if (!b.grazed && distSq <= grazeR * grazeR) {
+          b.grazed = true;
+          s.graze += 1;
+          s.score += 100;
+          s.chainTimer = Math.max(s.chainTimer, 2.5);
+          this.sound.graze();
+          this.spawnSpark((b.x + p.x) * 0.5, (b.y + p.y) * 0.5, '#e0f2fe', 2);
+        }
+      }
+
+      next.push(b);
+    }
+
+    s.enemyBullets = next;
+  }
+
+  private onPlayerHit(): void {
+    const s = this.state;
+    const p = s.player;
+
+    p.lives -= 1;
+    p.chargeTime = 0;
+    p.isCharging = false;
+    s.chain = 0;
+    this.addShake(0.45, 13);
+    this.sound.playerHit();
+    this.spawnBurst(p.x, p.y, '#f43f5e', 30, 300);
+
+    // Clear nearby bullets for fair recovery
+    s.enemyBullets = s.enemyBullets.filter((b) => Math.hypot(b.x - p.x, b.y - p.y) > 220);
+
+    if (p.lives <= 0) {
+      p.alive = false;
+      s.mode = 'gameover';
+    } else {
+      p.invulnTimer = PLAYER_CONFIG.invulnDuration;
+    }
+  }
+
+  private updateBombWaves(dt: number): void {
+    const next = [];
+    for (const w of this.state.bombWaves) {
+      w.life -= dt;
+      if (w.life <= 0) continue;
+      const progress = 1 - w.life / w.maxLife;
+      w.radius = 20 + progress * w.maxRadius;
+      next.push(w);
+    }
+    this.state.bombWaves = next;
+  }
+
+  private updateParticles(dt: number): void {
+    const next = [];
+    for (const pt of this.state.particles) {
+      pt.life -= dt;
+      if (pt.life <= 0) continue;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= Math.pow(0.25, dt);
+      pt.vy *= Math.pow(0.25, dt);
+      next.push(pt);
+    }
+    this.state.particles = next;
+  }
+
+  private updateFloatingTexts(dt: number): void {
+    const next = [];
+    for (const ft of this.state.floatingTexts) {
+      ft.life -= dt;
+      if (ft.life <= 0) continue;
+      ft.y += ft.vy * dt;
+      next.push(ft);
+    }
+    this.state.floatingTexts = next;
+  }
+
+  private spawnBurst(x: number, y: number, color: string, count: number, speed: number): void {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = speed * (0.25 + Math.random() * 0.85);
+      this.state.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        size: 2 + Math.random() * 3.5,
+        color,
+        life: 0.25 + Math.random() * 0.35,
+        maxLife: 0.6,
+        shape: 'circle',
+      });
+    }
+    this.state.particles.push({
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      size: 16,
+      color,
+      life: 0.26,
+      maxLife: 0.26,
+      shape: 'ring',
+    });
+  }
+
+  private spawnSpark(x: number, y: number, color: string, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 80 + Math.random() * 140;
+      this.state.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        size: 2.2,
+        color,
+        life: 0.16 + Math.random() * 0.14,
+        maxLife: 0.3,
+        shape: 'spark',
+      });
+    }
+  }
+
+  private addFloatingText(x: number, y: number, text: string, color: string): void {
+    this.state.floatingTexts.push({
+      x,
+      y,
+      vy: -36,
+      text,
+      color,
+      life: 0.85,
+      maxLife: 0.85,
+    });
+  }
+
+  private addShake(duration: number, intensity: number): void {
+    this.state.shakeTimer = Math.max(this.state.shakeTimer, duration);
+    this.state.shakeIntensity = Math.max(this.state.shakeIntensity, intensity);
+  }
+}
