@@ -13,6 +13,34 @@ const engine = new GameEngine();
 const input = new InputManager(canvas);
 const renderer = new GameRenderer(canvas);
 
+const btnBomb = document.getElementById('btn-bomb');
+const btnCharge = document.getElementById('btn-charge');
+
+function syncMobileButtons(): void {
+  const p = engine.state.player;
+  if (btnBomb) {
+    const pct = Math.floor(p.bombGauge);
+    if (pct >= 100) {
+      btnBomb.textContent = 'BOMB';
+      btnBomb.classList.add('ready');
+      btnBomb.classList.remove('cooldown');
+    } else {
+      btnBomb.textContent = `${pct}%`;
+      btnBomb.classList.remove('ready');
+      btnBomb.classList.add('cooldown');
+    }
+  }
+  if (btnCharge) {
+    if (p.chargeCooldown > 0) {
+      btnCharge.textContent = `${Math.ceil(p.chargeCooldown)}s`;
+      btnCharge.classList.add('cooldown');
+    } else {
+      btnCharge.textContent = 'WAVE';
+      btnCharge.classList.remove('cooldown');
+    }
+  }
+}
+
 let lastTime = performance.now();
 let accumulator = 0;
 
@@ -29,6 +57,7 @@ function frame(now: number): void {
   }
 
   renderer.render(engine.state);
+  syncMobileButtons();
   requestAnimationFrame(frame);
 }
 

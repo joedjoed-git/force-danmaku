@@ -19,8 +19,15 @@ export class InputManager {
   private lastTouchY = 0;
   private touchMoveDx = 0;
   private touchMoveDy = 0;
+
+  // Wave button hold + directional drag aiming
+  private waveTouchId: number | null = null;
+  private waveOriginX = 0;
+  private waveOriginY = 0;
   private touchChargeHeld = false;
-  private touchSlowHeld = false;
+  private waveAimOverride: number | null = null;
+  private clearWaveOverrideNextPoll = false;
+
   private touchForceJustPressed = false;
   private touchBombJustPressed = false;
 
@@ -70,31 +77,79 @@ export class InputManager {
   }
 
   private bindMobileButtons(): void {
-    const bindHold = (id: string, onChange: (active: boolean) => void) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const start = (e: Event) => {
+    // WAVE HOLD button: supports holding AND dragging in any direction to aim the Wave Cannon!
+    const chargeBtn = document.getElementById('btn-charge');
+    if (chargeBtn) {
+      chargeBtn.addEventListener(
+        'touchstart',
+        (e: TouchEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.enableTouchMode();
+          const t = e.changedTouches[0];
+          if (!t) return;
+          this.waveTouchId = t.identifier;
+          this.waveOriginX = t.clientX;
+          this.waveOriginY = t.clientY;
+          this.touchChargeHeld = true;
+          this.waveAimOverride = null;
+          this.clearWaveOverrideNextPoll = false;
+          chargeBtn.classList.add('active');
+        },
+        { passive: false },
+      );
+
+      chargeBtn.addEventListener(
+        'touchmove',
+        (e: TouchEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            const t = e.changedTouches[i];
+            if (t.identifier === this.waveTouchId) {
+              const dx = t.clientX - this.waveOriginX;
+              const dy = t.clientY - this.waveOriginY;
+              if (Math.hypot(dx, dy) >= 10) {
+                this.waveAimOverride = Math.atan2(dy, dx);
+              }
+              break;
+            }
+          }
+        },
+        { passive: false },
+      );
+
+      const endWaveTouch = (e: TouchEvent) => {
         e.preventDefault();
         e.stopPropagation();
-        this.enableTouchMode();
-        el.classList.add('active');
-        onChange(true);
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === this.waveTouchId) {
+            this.waveTouchId = null;
+            this.touchChargeHeld = false;
+            this.clearWaveOverrideNextPoll = true;
+            chargeBtn.classList.remove('active');
+            break;
+          }
+        }
       };
-      const end = (e: Event) => {
+
+      chargeBtn.addEventListener('touchend', endWaveTouch, { passive: false });
+      chargeBtn.addEventListener('touchcancel', endWaveTouch, { passive: false });
+
+      // Mouse fallback if clicked on hybrid touch/desktop
+      chargeBtn.addEventListener('mousedown', (e: MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
-        el.classList.remove('active');
-        onChange(false);
-      };
-      el.addEventListener('touchstart', start, { passive: false });
-      el.addEventListener('touchend', end, { passive: false });
-      el.addEventListener('touchcancel', end, { passive: false });
-      el.addEventListener('mousedown', start);
-      window.addEventListener('mouseup', () => {
-        el.classList.remove('active');
-        onChange(false);
+        this.touchChargeHeld = true;
+        chargeBtn.classList.add('active');
       });
-    };
+      window.addEventListener('mouseup', () => {
+        if (this.waveTouchId === null && this.touchChargeHeld) {
+          this.touchChargeHeld = false;
+          chargeBtn.classList.remove('active');
+        }
+      });
+    }
 
     const bindTap = (id: string, onTap: () => void) => {
       const el = document.getElementById(id);
@@ -109,12 +164,6 @@ export class InputManager {
       el.addEventListener('mousedown', tap);
     };
 
-    bindHold('btn-charge', (active) => {
-      this.touchChargeHeld = active;
-    });
-    bindHold('btn-slow', (active) => {
-      this.touchSlowHeld = active;
-    });
     bindTap('btn-force', () => {
       this.touchForceJustPressed = true;
     });
@@ -235,8 +284,9 @@ export class InputManager {
     this.mouseRightJustPressed = false;
     this.mouseMiddleJustPressed = false;
     this.activeMoveTouchId = null;
+    this.waveTouchId = null;
     this.touchChargeHeld = false;
-    this.touchSlowHeld = false;
+    this.waveAimOverride = null;
   };
 
   public poll(): InputState {
@@ -253,7 +303,6 @@ export class InputManager {
       down: h(['ArrowDown', 'KeyS']),
       left: h(['ArrowLeft', 'KeyA']),
       right: h(['ArrowRight', 'KeyD']),
-      focus: h(['ShiftLeft', 'ShiftRight']) || this.touchSlowHeld,
       charge: this.mouseLeft || this.touchChargeHeld || h(['Space', 'KeyC']),
       mouseX: this.mouseX,
       mouseY: this.mouseY,
@@ -261,6 +310,7 @@ export class InputManager {
       isTouchMode: this.isTouchMode,
       touchMoveDx: this.touchMoveDx,
       touchMoveDy: this.touchMoveDy,
+      waveAimOverride: this.waveAimOverride,
       digitJustPressed,
       forceJustPressed:
         jp(['KeyE', 'KeyQ', 'KeyX', 'KeyK']) || this.mouseMiddleJustPressed || this.touchForceJustPressed,
@@ -279,6 +329,10 @@ export class InputManager {
     this.touchBombJustPressed = false;
     this.touchMoveDx = 0;
     this.touchMoveDy = 0;
+    if (this.clearWaveOverrideNextPoll) {
+      this.waveAimOverride = null;
+      this.clearWaveOverrideNextPoll = false;
+    }
     return state;
   }
 

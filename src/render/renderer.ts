@@ -120,12 +120,26 @@ export class GameRenderer {
     ctx.closePath();
     ctx.fill();
 
-    // Charge aura around aimed muzzle
-    if (p.isCharging && p.chargeTime > 0.08) {
+    // Charge aura + directional aim laser preview when holding Wave Cannon!
+    if (p.isCharging && p.chargeTime > 0.04) {
       const ratio = Math.min(1, p.chargeTime / PLAYER_CONFIG.maxChargeTime);
       const r = 10 + ratio * 18;
-      const mx = Math.cos(p.aimAngle) * 20;
-      const my = Math.sin(p.aimAngle) * 20;
+      const mx = Math.cos(p.waveAimAngle) * 20;
+      const my = Math.sin(p.waveAimAngle) * 20;
+
+      // Directional preview laser sight
+      ctx.save();
+      ctx.rotate(p.waveAimAngle);
+      ctx.strokeStyle = ratio >= 0.72 ? 'rgba(224, 242, 254, 0.75)' : 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = 2 + ratio * 4;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.moveTo(22, 0);
+      ctx.lineTo(700, 0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
       ctx.strokeStyle = ratio >= 0.72 ? '#e0f2fe' : '#38bdf8';
       ctx.lineWidth = 2 + ratio * 2;
       ctx.beginPath();
@@ -133,21 +147,10 @@ export class GameRenderer {
       ctx.stroke();
     }
 
-    // Focus mode: visible Graze Ring & Tiny Hitbox Core!
-    if (p.focusing) {
-      ctx.strokeStyle = 'rgba(224, 242, 254, 0.35)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.arc(0, 0, PLAYER_CONFIG.grazeRadius, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-
-    // Always draw subtle core; brighten strongly when focusing
-    ctx.fillStyle = p.focusing ? COLORS.playerHitbox : 'rgba(244, 63, 94, 0.7)';
+    // Always draw crisp small hitbox core for danmaku readability
+    ctx.fillStyle = 'rgba(244, 63, 94, 0.85)';
     ctx.beginPath();
-    ctx.arc(0, 0, PLAYER_CONFIG.hitboxRadius + (p.focusing ? 1.5 : 0), 0, Math.PI * 2);
+    ctx.arc(0, 0, PLAYER_CONFIG.hitboxRadius + 0.8, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = COLORS.playerCore;
@@ -652,8 +655,25 @@ export class GameRenderer {
 
     ctx.fillStyle = '#f43f5e';
     ctx.fillText(`LIFE  ${'◆ '.repeat(Math.max(0, p.lives)).trim() || '—'}`, GAME_WIDTH - 22, 48);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillText(`BOMB  ${'★ '.repeat(Math.max(0, p.bombs)).trim() || '—'}`, GAME_WIDTH - 22, 68);
+
+    // Bomb Charge Gauge Bar (top-right)
+    const bombReady = p.bombGauge >= 100;
+    const bombBarW = 150;
+    const bombBarH = 9;
+    const bombBarX = GAME_WIDTH - 22 - bombBarW;
+    const bombBarY = 60;
+    ctx.fillStyle = bombReady ? '#fda4af' : '#94a3b8';
+    ctx.fillText(
+      bombReady ? 'BOMB READY! (100%)' : `BOMB ${Math.floor(p.bombGauge)}%`,
+      GAME_WIDTH - 22 - bombBarW - 10,
+      68,
+    );
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(bombBarX, bombBarY, bombBarW, bombBarH);
+    ctx.fillStyle = bombReady ? '#f43f5e' : '#fb7185';
+    ctx.fillRect(bombBarX + 1, bombBarY + 1, (bombBarW - 2) * (p.bombGauge / 100), bombBarH - 2);
+    ctx.strokeStyle = bombReady ? '#fda4af' : 'rgba(244, 63, 94, 0.45)';
+    ctx.strokeRect(bombBarX, bombBarY, bombBarW, bombBarH);
 
     const forceLabel =
       state.force.state === 'attached_front'
@@ -666,25 +686,43 @@ export class GameRenderer {
     ctx.fillStyle = '#fbbf24';
     ctx.fillText(`FORCE: ${forceLabel} (BLOCK ${state.force.blockedCount})`, GAME_WIDTH - 22, 90);
 
-    // Bottom-left: Wave Cannon Charge Gauge
+    // Bottom-left: Wave Cannon Charge / Cooldown Gauge
     ctx.textAlign = 'left';
     const gaugeX = 22;
     const gaugeY = GAME_HEIGHT - 30;
     const gaugeW = 240;
     const gaugeH = 12;
-    const chargeRatio = Math.min(1, p.chargeTime / PLAYER_CONFIG.maxChargeTime);
 
-    ctx.fillStyle = '#94a3b8';
     ctx.font = '700 11px ui-monospace, SFMono-Regular, Consolas, monospace';
-    ctx.fillText(chargeRatio >= 0.72 ? 'WAVE CANNON — MAX (BULLET CANCEL)' : 'WAVE CANNON CHARGE', gaugeX, gaugeY - 6);
-
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.fillRect(gaugeX, gaugeY, gaugeW, gaugeH);
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
-    ctx.strokeRect(gaugeX, gaugeY, gaugeW, gaugeH);
-
-    ctx.fillStyle = chargeRatio >= 0.72 ? '#e0f2fe' : '#38bdf8';
-    ctx.fillRect(gaugeX + 1, gaugeY + 1, (gaugeW - 2) * chargeRatio, gaugeH - 2);
+    if (p.chargeCooldown > 0) {
+      const cdRatio = 1 - p.chargeCooldown / PLAYER_CONFIG.waveCooldown;
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(`WAVE CANNON — COOLDOWN ${p.chargeCooldown.toFixed(1)}s`, gaugeX, gaugeY - 6);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(gaugeX, gaugeY, gaugeW, gaugeH);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.fillRect(gaugeX + 1, gaugeY + 1, (gaugeW - 2) * Math.max(0, cdRatio), gaugeH - 2);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.strokeRect(gaugeX, gaugeY, gaugeW, gaugeH);
+    } else {
+      const chargeRatio = Math.min(1, p.chargeTime / PLAYER_CONFIG.maxChargeTime);
+      ctx.fillStyle = chargeRatio >= 0.72 ? '#e0f2fe' : '#38bdf8';
+      ctx.fillText(
+        chargeRatio >= 0.72
+          ? 'WAVE CANNON — MAX (BULLET CANCEL)'
+          : p.isCharging
+            ? 'WAVE CANNON — CHARGING...'
+            : 'WAVE CANNON — READY',
+        gaugeX,
+        gaugeY - 6,
+      );
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(gaugeX, gaugeY, gaugeW, gaugeH);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.strokeRect(gaugeX, gaugeY, gaugeW, gaugeH);
+      ctx.fillStyle = chargeRatio >= 0.72 ? '#e0f2fe' : '#38bdf8';
+      ctx.fillRect(gaugeX + 1, gaugeY + 1, (gaugeW - 2) * chargeRatio, gaugeH - 2);
+    }
 
     // Boss HP Bar at top center
     const boss = state.enemies.find((e) => e.kind === 'boss');
@@ -744,13 +782,13 @@ export class GameRenderer {
 
       ctx.font = '600 15px "Segoe UI", sans-serif';
       ctx.fillStyle = '#7dd3fc';
-      ctx.fillText('• 기본 샷 상시 자동 발사 + 마우스 커서로 360° 조준', GAME_WIDTH / 2, 345);
+      ctx.fillText('• 기본 샷 상시 자동 발사 (PC: 마우스 조준 / 모바일: 근처 적 자동 타겟팅)', GAME_WIDTH / 2, 345);
       ctx.fillStyle = '#38bdf8';
-      ctx.fillText('• 마우스 좌클릭(또는 Space) 꾹 누르면 차지 → 100% 완충 시 파동포 자동 발사', GAME_WIDTH / 2, 378);
+      ctx.fillText('• 파동포: 좌클릭·Space·WAVE 홀드(드래그로 방향 조준) → 쿨타임 5초', GAME_WIDTH / 2, 378);
       ctx.fillStyle = '#fda4af';
-      ctx.fillText('• 마우스 우클릭: 봄(탄 소거)   |   Shift: 저속 정밀 회피', GAME_WIDTH / 2, 411);
+      ctx.fillText('• 봄(우클릭 / BOMB): 적 처치(+5~20%) 및 자연 충전으로 100% 시 발동', GAME_WIDTH / 2, 411);
       ctx.fillStyle = '#fbbf24';
-      ctx.fillText('• E / Q / X / 휠클릭: 포스 사출·회수 (적 탄막 물리 차단)', GAME_WIDTH / 2, 444);
+      ctx.fillText('• 포스(E / Q / X / FORCE): 적 탄막 물리 차단 & 앞/뒤 도킹', GAME_WIDTH / 2, 444);
 
       ctx.font = '700 22px ui-monospace, SFMono-Regular, Consolas, monospace';
       ctx.fillStyle = '#ffffff';

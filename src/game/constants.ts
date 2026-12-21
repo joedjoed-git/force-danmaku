@@ -6,16 +6,16 @@ export const PLAYER_CONFIG = {
   startX: 180,
   startY: GAME_HEIGHT / 2,
   normalSpeed: 430,
-  focusSpeed: 190,
   hitboxRadius: 3.5, // Classic CAVE tiny core hitbox
   grazeRadius: 26,
   visualRadius: 18,
   fireInterval: 0.065, // Rapid arcade fire
   maxChargeTime: 1.35, // Seconds for full Wave Cannon charge
   minChargeTime: 0.35,
+  waveCooldown: 5.0, // 5-second cooldown after firing Wave Cannon
+  bombPassiveRate: 1.2, // Slow natural bomb recharge (% per second)
   invulnDuration: 2.4,
   startingLives: 3,
-  startingBombs: 3,
   marginX: 28,
   marginY: 28,
 } as const;

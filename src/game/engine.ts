@@ -44,10 +44,10 @@ export function createInitialState(highScore = 0, muted = false): GameState {
       y: PLAYER_CONFIG.startY,
       vx: 0,
       vy: 0,
-      focusing: false,
       aimX: GAME_WIDTH * 0.65,
       aimY: PLAYER_CONFIG.startY,
       aimAngle: 0,
+      waveAimAngle: 0,
       autoTargetActive: false,
       autoTargetX: GAME_WIDTH * 0.65,
       autoTargetY: PLAYER_CONFIG.startY,
@@ -57,7 +57,7 @@ export function createInitialState(highScore = 0, muted = false): GameState {
       isCharging: false,
       invulnTimer: 1.5,
       lives: PLAYER_CONFIG.startingLives,
-      bombs: PLAYER_CONFIG.startingBombs,
+      bombGauge: 0,
       alive: true,
       upgrades: {
         multishot: 1,
@@ -250,8 +250,10 @@ export class GameEngine {
       p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     }
 
-    p.focusing = input.focus;
-    const speed = p.focusing ? PLAYER_CONFIG.focusSpeed : PLAYER_CONFIG.normalSpeed;
+    // Slow passive natural Bomb gauge recharge
+    p.bombGauge = Math.min(100, p.bombGauge + PLAYER_CONFIG.bombPassiveRate * dt);
+
+    const speed = PLAYER_CONFIG.normalSpeed;
 
     let dx = 0;
     let dy = 0;
@@ -268,9 +270,8 @@ export class GameEngine {
 
     p.vx = dx * speed;
     p.vy = dy * speed;
-    const touchScale = p.focusing ? 0.55 : 1.08;
-    const nextX = p.x + p.vx * dt + input.touchMoveDx * touchScale;
-    const nextY = p.y + p.vy * dt + input.touchMoveDy * touchScale;
+    const nextX = p.x + p.vx * dt + input.touchMoveDx * 1.08;
+    const nextY = p.y + p.vy * dt + input.touchMoveDy * 1.08;
     p.x = Math.max(PLAYER_CONFIG.marginX, Math.min(GAME_WIDTH - PLAYER_CONFIG.marginX, nextX));
     p.y = Math.max(PLAYER_CONFIG.marginY, Math.min(GAME_HEIGHT - PLAYER_CONFIG.marginY, nextY));
 
@@ -308,12 +309,15 @@ export class GameEngine {
       p.aimAngle = Math.atan2(p.aimY - p.y, p.aimX - p.x);
     }
 
-    // Bomb trigger (Right click or V/B)
-    if (input.bombJustPressed && p.bombs > 0) {
+    // Wave Cannon direction: custom drag direction on mobile WAVE button, or standard aimAngle
+    p.waveAimAngle = input.waveAimOverride !== null ? input.waveAimOverride : p.aimAngle;
+
+    // Bomb trigger (only when Bomb gauge is 100% charged!)
+    if (input.bombJustPressed && p.bombGauge >= 100) {
       this.triggerBomb();
     }
 
-    // Charge Wave Cannon: Hold left click (or Space) -> auto-fires at 100% charge!
+    // Charge Wave Cannon with 5s cooldown
     if (p.chargeCooldown > 0) {
       p.chargeCooldown = Math.max(0, p.chargeCooldown - dt);
     }
@@ -325,7 +329,7 @@ export class GameEngine {
         this.fireWaveCannon(1);
         p.chargeTime = 0;
         p.isCharging = false;
-        p.chargeCooldown = 0.42;
+        p.chargeCooldown = PLAYER_CONFIG.waveCooldown;
       }
     } else if (p.isCharging) {
       if (p.chargeTime >= PLAYER_CONFIG.minChargeTime) {
@@ -335,7 +339,7 @@ export class GameEngine {
             (PLAYER_CONFIG.maxChargeTime - PLAYER_CONFIG.minChargeTime),
         );
         this.fireWaveCannon(power);
-        p.chargeCooldown = 0.22;
+        p.chargeCooldown = PLAYER_CONFIG.waveCooldown;
       }
       p.isCharging = false;
       p.chargeTime = 0;
@@ -360,8 +364,6 @@ export class GameEngine {
     const a = p.aimAngle;
     const cos = Math.cos(a);
     const sin = Math.sin(a);
-    const perpX = -sin;
-    const perpY = cos;
     const muzzleX = p.x + cos * 18;
     const muzzleY = p.y + sin * 18;
 
@@ -377,30 +379,13 @@ export class GameEngine {
         vx: cos * speed,
         vy: sin * speed,
         radius,
-        damage: (p.focusing ? 12 : 10.5) * dmgMult,
+        damage: 11 * dmgMult,
         color: COLORS.bulletPlayer,
         fromForce: false,
       });
-    } else if (p.focusing) {
-      // Tight parallel high-DPS streams
-      const spacing = 8;
-      const halfSpan = ((count - 1) * spacing) / 2;
-      for (let i = 0; i < count; i++) {
-        const offset = i * spacing - halfSpan;
-        bullets.push({
-          x: muzzleX + perpX * offset,
-          y: muzzleY + perpY * offset,
-          vx: cos * speed,
-          vy: sin * speed,
-          radius,
-          damage: 9.5 * dmgMult,
-          color: COLORS.bulletPlayer,
-          fromForce: false,
-        });
-      }
     } else {
-      // Symmetric spread fan around mouse cursor
-      const step = 0.11;
+      // Symmetric spread fan around aim direction
+      const step = 0.1;
       const halfSpan = ((count - 1) * step) / 2;
       for (let i = 0; i < count; i++) {
         const angle = a + i * step - halfSpan;
@@ -410,7 +395,7 @@ export class GameEngine {
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
           radius,
-          damage: 8.5 * dmgMult,
+          damage: 9 * dmgMult,
           color: COLORS.bulletPlayer,
           fromForce: false,
         });
@@ -425,13 +410,14 @@ export class GameEngine {
     const halfHeight = 14 + power * 26;
     const maxLife = 0.28 + power * 0.24;
     const cancelsBullets = power >= 0.72;
-    const cos = Math.cos(p.aimAngle);
-    const sin = Math.sin(p.aimAngle);
+    const angle = p.waveAimAngle;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
 
     this.state.waveBeams.push({
       x: p.x + cos * 22,
       y: p.y + sin * 22,
-      angle: p.aimAngle,
+      angle,
       length: 1550,
       halfHeight,
       power,
@@ -498,8 +484,6 @@ export class GameEngine {
     const p = s.player;
     const u = p.upgrades;
 
-    // Refill 1 bomb up to 3 on stage clear
-    p.bombs = Math.min(3, p.bombs + 1);
     p.chargeTime = 0;
     p.isCharging = false;
 
@@ -509,7 +493,7 @@ export class GameEngine {
         keyLabel: '1',
         title: '발사체 증가',
         subtitle: `MULTISHOT  Lv.${u.multishot} → Lv.${u.multishot + 1}`,
-        desc: '메인 샷의 동시 발사 줄기가\n+1 증가합니다. (집중 시 평행 연사)',
+        desc: '메인 샷의 동시 발사 줄기가\n+1 증가합니다.',
         accent: '#38bdf8',
         currentLevel: u.multishot,
       },
@@ -619,7 +603,7 @@ export class GameEngine {
   private triggerBomb(): void {
     const s = this.state;
     const p = s.player;
-    p.bombs -= 1;
+    p.bombGauge = 0;
     p.invulnTimer = Math.max(p.invulnTimer, 2.2);
 
     s.bombWaves.push({
@@ -1008,16 +992,21 @@ export class GameEngine {
         e.maxHp = e.phaseHp[e.phase];
         e.patternStep = 0;
         e.fireTimer = 0.9;
+        this.state.player.bombGauge = Math.min(100, this.state.player.bombGauge + 20);
         this.cancelAllEnemyBullets(100);
         this.addShake(0.4, 10);
         this.sound.bossPhaseBreak();
         this.spawnBurst(e.x, e.y, COLORS.enemyBulletAmber, 34, 340);
-        this.addFloatingText(e.x, e.y - 60, 'PHASE BREAK!', '#fbbf24');
+        this.addFloatingText(e.x, e.y - 60, 'PHASE BREAK! (+20% BOMB)', '#fbbf24');
         return;
       }
 
-      // Destroyed
+      // Destroyed — charge Bomb gauge by enemy strength (5% / 10% / 20%)
       const s = this.state;
+      const bombGain =
+        e.kind === 'drone' ? 5 : e.kind === 'turret' || e.kind === 'gunship' ? 10 : 20;
+      s.player.bombGauge = Math.min(100, s.player.bombGauge + bombGain);
+
       s.chain += 1;
       s.chainTimer = 3.0;
       const gained = Math.round(e.score * (1 + Math.min(2, s.chain * 0.08)));

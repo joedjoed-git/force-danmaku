@@ -34,7 +34,6 @@ export interface InputState {
   down: boolean;
   left: boolean;
   right: boolean;
-  focus: boolean;
   charge: boolean;
   mouseX: number;
   mouseY: number;
@@ -42,6 +41,7 @@ export interface InputState {
   isTouchMode: boolean;
   touchMoveDx: number;
   touchMoveDy: number;
+  waveAimOverride: number | null;
   digitJustPressed: number | null;
   forceJustPressed: boolean;
   bombJustPressed: boolean;
@@ -56,10 +56,10 @@ export interface Player {
   y: number;
   vx: number;
   vy: number;
-  focusing: boolean;
   aimX: number;
   aimY: number;
   aimAngle: number;
+  waveAimAngle: number;
   autoTargetActive: boolean;
   autoTargetX: number;
   autoTargetY: number;
@@ -69,7 +69,7 @@ export interface Player {
   isCharging: boolean;
   invulnTimer: number;
   lives: number;
-  bombs: number;
+  bombGauge: number; // 0..100%
   alive: boolean;
   upgrades: PlayerUpgrades;
 }
