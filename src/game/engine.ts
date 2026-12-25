@@ -1,5 +1,6 @@
 import { SoundEngine } from './audio';
-import { COLORS, FORCE_CONFIG, GAME_HEIGHT, GAME_WIDTH, getUpgradeCardRects, MAX_STAGES, PLAYER_CONFIG } from './constants';
+import { BalanceConfig, computeBossBulletCount, loadBalance } from './balanceData';
+import { COLORS, FORCE_CONFIG, GAME_HEIGHT, GAME_WIDTH, getUpgradeCardRects, PLAYER_CONFIG } from './constants';
 import { loadMonsters, MonsterDef } from './monsterData';
 import {
   BulletTrack,
@@ -99,6 +100,7 @@ export class GameEngine {
   public monsters: MonsterDef[];
   public stages: StageDef[];
   public patternBank: MonsterPatternBank;
+  public balance: BalanceConfig;
   public settings: GameSettings;
   private startStageNumber = 1;
 
@@ -107,10 +109,15 @@ export class GameEngine {
     this.monsters = loadMonsters();
     this.stages = loadStages();
     this.patternBank = loadPatternBank();
+    this.balance = loadBalance();
     this.settings = this.loadSettings();
     this.sound.muted = this.settings.muted;
     this.sound.volume = this.settings.volume / 100;
     this.state = createInitialState(0, this.settings.muted);
+  }
+
+  public setBalance(balance: BalanceConfig): void {
+    this.balance = balance;
   }
 
   public setMonsters(monsters: MonsterDef[]): void {
@@ -318,7 +325,7 @@ export class GameEngine {
         const sx = ev.spawnX + i * ev.spacingX;
         const sy = Math.max(50, Math.min(GAME_HEIGHT - 50, ev.spawnY + i * ev.spacingY));
         s.enemies.push(
-          createEnemyFromDef(s.nextEnemyId++, def, sx, sy, s.stageNumber, ev.patternSlots),
+          createEnemyFromDef(s.nextEnemyId++, def, sx, sy, s.stageNumber, ev.patternSlots, this.balance),
         );
       }
     }
@@ -334,7 +341,7 @@ export class GameEngine {
 
     // Slow passive natural Bomb gauge recharge
     const bombRateMult = 1 + (p.upgrades.bombRateLevel - 1) * 0.25;
-    p.bombGauge = Math.min(100, p.bombGauge + PLAYER_CONFIG.bombPassiveRate * bombRateMult * dt);
+    p.bombGauge = Math.min(100, p.bombGauge + this.balance.bombPassiveRate * bombRateMult * dt);
 
     const speed = PLAYER_CONFIG.normalSpeed;
 
@@ -429,7 +436,7 @@ export class GameEngine {
     const muzzleX = p.x + cos * 18;
     const muzzleY = p.y + sin * 18;
 
-    const count = Math.min(PLAYER_CONFIG.maxMultishot, Math.max(1, p.upgrades.multishot));
+    const count = Math.min(this.balance.maxMultishot, Math.max(1, p.upgrades.multishot));
     const radius = 5;
 
     if (count === 1) {
@@ -505,12 +512,12 @@ export class GameEngine {
         if (dist < 28) {
           this.sound.pickup();
           this.spawnBurst(item.x, item.y, '#38bdf8', 14, 180);
-          if (p.upgrades.multishot < PLAYER_CONFIG.maxMultishot) {
+          if (p.upgrades.multishot < this.balance.maxMultishot) {
             p.upgrades.multishot += 1;
             this.addFloatingText(
               p.x,
               p.y - 34,
-              `SHOT +1 (${p.upgrades.multishot}/${PLAYER_CONFIG.maxMultishot})`,
+              `SHOT +1 (${p.upgrades.multishot}/${this.balance.maxMultishot})`,
               '#38bdf8',
             );
           } else {
@@ -576,7 +583,8 @@ export class GameEngine {
     const s = this.state;
     const p = s.player;
     const u = p.upgrades;
-    const isMaxShot = u.multishot >= PLAYER_CONFIG.maxMultishot;
+    const maxShot = this.balance.maxMultishot;
+    const isMaxShot = u.multishot >= maxShot;
 
     const options: UpgradeOption[] = [
       {
@@ -593,8 +601,8 @@ export class GameEngine {
         keyLabel: '2',
         title: '발사체 수량 증가',
         subtitle: isMaxShot
-          ? `SHOT MAX (${u.multishot}/${PLAYER_CONFIG.maxMultishot}) +5000점`
-          : `SHOT  ${u.multishot}발 → ${u.multishot + 1}발 (최대 ${PLAYER_CONFIG.maxMultishot})`,
+          ? `SHOT MAX (${u.multishot}/${maxShot}) +5000점`
+          : `SHOT  ${u.multishot}발 → ${u.multishot + 1}발 (최대 ${maxShot})`,
         desc: isMaxShot
           ? '이미 최대 발사체 수량에 도달했습니다.\n선택 시 보너스 점수 +5000점을 획득합니다.'
           : '메인 샷의 동시 발사 수량이 +1 증가합니다.\n(좌클릭으로 부채꼴 ↔ 직선 밀집 전환)',
@@ -660,7 +668,7 @@ export class GameEngine {
       p.bombGauge = 100;
       p.upgrades.bombRateLevel += 1;
     } else if (id === 'multishot') {
-      if (p.upgrades.multishot < PLAYER_CONFIG.maxMultishot) {
+      if (p.upgrades.multishot < this.balance.maxMultishot) {
         p.upgrades.multishot += 1;
       } else {
         s.score += 5000;
@@ -1078,13 +1086,12 @@ export class GameEngine {
     px: number,
     py: number,
   ): void {
-    // Stage 2, 3+ escalates Boss bullet volume progressively (+30% per stage!)
+    // Stage 2, 3+ escalates Boss bullet volume progressively via BalanceConfig
     let count = Math.max(1, Math.round(track.count));
-    if (e.role === 'boss' && this.state.stageNumber >= 2) {
-      const stageBoost = 1 + (this.state.stageNumber - 1) * 0.3;
-      const boosted = Math.round(count * stageBoost);
-      count = Math.min(36, Math.max(count + (this.state.stageNumber - 1), boosted));
+    if (e.role === 'boss') {
+      count = computeBossBulletCount(count, this.state.stageNumber, this.balance);
     }
+    const bulletRadius = Math.max(3, Math.round(track.radius * this.balance.enemyBulletSizeScale));
     const spreadRad = (track.spreadDeg * Math.PI) / 180;
     const stepRad = (track.angleStepDeg * Math.PI) / 180;
 
@@ -1114,9 +1121,9 @@ export class GameEngine {
       this.state.enemyBullets.push({
         x: e.x + start.dx,
         y: e.y + start.dy,
-        vx: start.vx * 60,
-        vy: start.vy * 60,
-        radius: Math.round(track.radius),
+        vx: start.vx * 60 * this.balance.enemyBulletSpeedScale,
+        vy: start.vy * 60 * this.balance.enemyBulletSpeedScale,
+        radius: bulletRadius,
         color: track.color,
         shape: track.shape,
         grazed: false,
@@ -1145,23 +1152,31 @@ export class GameEngine {
         e.maxHp = e.phaseHp[e.phase];
         e.patternStep = 0;
         e.fireTimer = 0.9;
-        this.state.player.bombGauge = Math.min(100, this.state.player.bombGauge + 20);
+        this.state.player.bombGauge = Math.min(
+          100,
+          this.state.player.bombGauge + this.balance.bombGainBoss,
+        );
         this.cancelAllEnemyBullets(100);
         this.addShake(0.4, 10);
         this.sound.bossPhaseBreak();
         this.spawnBurst(e.x, e.y, COLORS.enemyBulletAmber, 34, 340);
-        this.addFloatingText(e.x, e.y - 60, 'PHASE BREAK! (+20% BOMB)', '#fbbf24');
+        this.addFloatingText(e.x, e.y - 60, `PHASE BREAK! (+${this.balance.bombGainBoss}% BOMB)`, '#fbbf24');
         return;
       }
 
-      // Destroyed — charge Bomb gauge by monster role (normal 5% / elite 10% / boss 20%)
+      // Destroyed — charge Bomb gauge by monster role via BalanceConfig
       const s = this.state;
       const bombRateMult = 1 + (s.player.upgrades.bombRateLevel - 1) * 0.25;
-      const bombGain = (e.role === 'normal' ? 5 : e.role === 'elite' ? 10 : 20) * bombRateMult;
-      s.player.bombGauge = Math.min(100, s.player.bombGauge + bombGain);
+      const baseBombGain =
+        e.role === 'normal'
+          ? this.balance.bombGainNormal
+          : e.role === 'elite'
+            ? this.balance.bombGainElite
+            : this.balance.bombGainBoss;
+      s.player.bombGauge = Math.min(100, s.player.bombGauge + baseBombGain * bombRateMult);
 
-      // Elite enemies drop a +SHOT powerup item!
-      if (e.role === 'elite') {
+      // Elite enemies drop a +SHOT powerup item (if enabled in BalanceConfig)
+      if (e.role === 'elite' && this.balance.eliteDropsShotItem) {
         s.pickups.push({
           x: e.x,
           y: e.y,
@@ -1185,8 +1200,8 @@ export class GameEngine {
       if (e.role === 'boss') {
         this.cancelAllEnemyBullets(150);
         this.addShake(0.75, 15);
-        if (s.stageNumber >= MAX_STAGES) {
-          // Final Stage 10 Cleared -> Game Ending!
+        if (s.stageNumber >= this.balance.maxStages) {
+          // Final Stage Cleared -> Game Ending!
           this.sound.victoryFanfare();
           s.mode = 'clear';
         } else {
@@ -1220,7 +1235,7 @@ export class GameEngine {
 
     for (const b of s.enemyBullets) {
       if (b.pathMotion) {
-        b.pathMotion.localFrame += 1;
+        b.pathMotion.localFrame += this.balance.enemyBulletSpeedScale;
         const pos = evaluatePathAtFrame(
           b.pathMotion.keyframes,
           b.pathMotion.localFrame,
@@ -1229,8 +1244,8 @@ export class GameEngine {
         if (pos) {
           b.x = b.pathMotion.originX + pos.dx;
           b.y = b.pathMotion.originY + pos.dy;
-          b.vx = pos.vx * 60;
-          b.vy = pos.vy * 60;
+          b.vx = pos.vx * 60 * this.balance.enemyBulletSpeedScale;
+          b.vy = pos.vy * 60 * this.balance.enemyBulletSpeedScale;
         } else {
           b.x += b.vx * dt;
           b.y += b.vy * dt;

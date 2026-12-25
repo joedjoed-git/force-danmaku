@@ -1,3 +1,4 @@
+import { BalanceConfig, computeBossBulletCount } from '../game/balanceData';
 import { COLORS, GAME_HEIGHT, GAME_WIDTH } from '../game/constants';
 import { MonsterDef } from '../game/monsterData';
 import { evaluatePathAtFrame, MonsterPatternBank } from '../game/patternData';
@@ -23,9 +24,11 @@ export class LevelEditor {
   private monsters: MonsterDef[];
   private patternBank: MonsterPatternBank;
   private stages: StageDef[];
+  private balance: BalanceConfig;
 
   private onApply: (stages: StageDef[]) => void;
   private onPlayStage: (stageNumber: number, stages: StageDef[]) => void;
+  private onOpenBalance: () => void;
   private onClose: () => void;
 
   private activeStageIdx = 0;
@@ -54,16 +57,20 @@ export class LevelEditor {
     initialMonsters: MonsterDef[],
     initialPatterns: MonsterPatternBank,
     initialStages: StageDef[],
+    initialBalance: BalanceConfig,
     onApply: (stages: StageDef[]) => void,
     onPlayStage: (stageNumber: number, stages: StageDef[]) => void,
+    onOpenBalance: () => void,
     onClose: () => void,
   ) {
     this.root = root;
     this.monsters = initialMonsters;
     this.patternBank = initialPatterns;
     this.stages = cloneStages(initialStages);
+    this.balance = initialBalance;
     this.onApply = onApply;
     this.onPlayStage = onPlayStage;
+    this.onOpenBalance = onOpenBalance;
     this.onClose = onClose;
 
     this.buildShell();
@@ -75,10 +82,21 @@ export class LevelEditor {
     this.bindEvents();
   }
 
-  public open(monsters: MonsterDef[], patterns: MonsterPatternBank, stages: StageDef[]): void {
+  public setBalance(balance: BalanceConfig): void {
+    this.balance = balance;
+    this.resetSimulationTo(this.playTime);
+  }
+
+  public open(
+    monsters: MonsterDef[],
+    patterns: MonsterPatternBank,
+    stages: StageDef[],
+    balance: BalanceConfig,
+  ): void {
     this.monsters = monsters;
     this.patternBank = patterns;
     this.stages = cloneStages(stages);
+    this.balance = balance;
     if (!this.monsters.some((m) => m.id === this.brushMonsterId)) {
       this.brushMonsterId = this.monsters[0]?.id ?? 'drone';
     }
@@ -131,6 +149,7 @@ export class LevelEditor {
           <button id="le-btn-del-stage" class="pe-btn pe-btn-sm" type="button">삭제</button>
         </div>
         <div class="pe-top-group">
+          <button id="le-btn-balance" class="pe-btn" type="button">⚙ 밸런스</button>
           <button id="le-btn-reset" class="pe-btn" type="button">기본값</button>
           <button id="le-btn-export" class="pe-btn" type="button">JSON 내보내기</button>
           <button id="le-btn-import" class="pe-btn" type="button">JSON 불러오기</button>
@@ -226,6 +245,10 @@ export class LevelEditor {
       this.stopLoop();
       this.root.classList.add('hidden');
       this.onPlayStage(stNum, cloneStages(this.stages));
+    });
+
+    q<HTMLButtonElement>('#le-btn-balance').addEventListener('click', () => {
+      this.onOpenBalance();
     });
 
     q<HTMLButtonElement>('#le-btn-reset').addEventListener('click', () => {
@@ -768,7 +791,9 @@ export class LevelEditor {
       for (let i = 0; i < Math.max(1, ev.count); i++) {
         const sx = ev.spawnX + i * ev.spacingX;
         const sy = Math.max(50, Math.min(GAME_HEIGHT - 50, ev.spawnY + i * ev.spacingY));
-        this.simEnemies.push(createEnemyFromDef(this.simNextId++, def, sx, sy, st.stageNumber, ev.patternSlots));
+        this.simEnemies.push(
+          createEnemyFromDef(this.simNextId++, def, sx, sy, st.stageNumber, ev.patternSlots, this.balance),
+        );
       }
     }
 
@@ -828,11 +853,11 @@ export class LevelEditor {
             if (tr.keyframes.length === 0) continue;
             for (let r = 0; r < tr.repeatCount; r++) {
               if (e.patternFrame === tr.spawnFrame + r * Math.max(1, tr.repeatInterval)) {
-                let count = Math.max(1, Math.round(tr.count));
-                if (e.role === 'boss' && st.stageNumber >= 2) {
-                  const boosted = Math.round(count * (1 + (st.stageNumber - 1) * 0.3));
-                  count = Math.min(36, Math.max(count + (st.stageNumber - 1), boosted));
-                }
+                const count =
+                  e.role === 'boss'
+                    ? computeBossBulletCount(tr.count, st.stageNumber, this.balance)
+                    : Math.max(1, Math.round(tr.count));
+                const bulletRadius = Math.max(3, Math.round(tr.radius * this.balance.enemyBulletSizeScale));
                 const spreadRad = (tr.spreadDeg * Math.PI) / 180;
                 const stepRad = (tr.angleStepDeg * Math.PI) / 180;
                 let baseRot = r * stepRad;
@@ -846,9 +871,9 @@ export class LevelEditor {
                   this.simBullets.push({
                     x: e.x + start.dx,
                     y: e.y + start.dy,
-                    vx: start.vx * 60,
-                    vy: start.vy * 60,
-                    radius: tr.radius,
+                    vx: start.vx * 60 * this.balance.enemyBulletSpeedScale,
+                    vy: start.vy * 60 * this.balance.enemyBulletSpeedScale,
+                    radius: bulletRadius,
                     color: tr.color,
                     shape: tr.shape,
                     grazed: false,
@@ -879,7 +904,7 @@ export class LevelEditor {
     const nextBullets: EnemyBullet[] = [];
     for (const b of this.simBullets) {
       if (b.pathMotion) {
-        b.pathMotion.localFrame += 1;
+        b.pathMotion.localFrame += this.balance.enemyBulletSpeedScale;
         const pos = evaluatePathAtFrame(b.pathMotion.keyframes, b.pathMotion.localFrame, b.pathMotion.rotationRad);
         if (pos) {
           b.x = b.pathMotion.originX + pos.dx;

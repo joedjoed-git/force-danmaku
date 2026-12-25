@@ -847,3 +847,52 @@ body.touch-mode #game-canvas {
   text-align: center;
   padding: 14px 6px;
 }
+
+/* Shared Balance Settings Modal inside Tools */
+.bal-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(5, 7, 14, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.bal-card {
+  width: min(94vw, 680px);
+  max-height: 90vh;
+  overflow-y: auto;
+  background: #0b1120;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+.bal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #1e293b;
+}
+
+.bal-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #1e293b;
+}

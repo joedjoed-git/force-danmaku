@@ -1,17 +1,14 @@
-import { GAME_HEIGHT, GAME_WIDTH, MAX_STAGES } from './constants';
+import { BalanceConfig, computeRoleHpMultiplier, createDefaultBalance } from './balanceData';
+import { GAME_HEIGHT, GAME_WIDTH } from './constants';
 import { MonsterDef, MonsterRole } from './monsterData';
 import { Enemy } from './types';
 
-export function getStageHpMultiplier(role: MonsterRole, stageNumber: number): number {
-  const clamped = Math.max(1, Math.min(MAX_STAGES, stageNumber));
-  const t = (clamped - 1) / (MAX_STAGES - 1); // 0.0 at Stage 1 -> 1.0 at Stage 10
-  if (role === 'normal') {
-    return 1.5 + 0.45 * t; // 1.50x -> 1.95x (< 2.0x)
-  }
-  if (role === 'elite') {
-    return 3.0 + 1.8 * t; // 3.00x -> 4.80x (< 5.0x)
-  }
-  return 10.0 + 9.5 * t; // 10.0x -> 19.5x (< 20.0x)
+export function getStageHpMultiplier(
+  role: MonsterRole,
+  stageNumber: number,
+  balance: BalanceConfig = createDefaultBalance(),
+): number {
+  return computeRoleHpMultiplier(role, stageNumber, balance);
 }
 
 export interface StageSpawnEvent {
@@ -342,8 +339,9 @@ export function createEnemyFromDef(
   y: number,
   stageNumber = 1,
   allowedPatternSlots: number[] = [],
+  balance: BalanceConfig = createDefaultBalance(),
 ): Enemy {
-  const hpScale = getStageHpMultiplier(def.role, stageNumber);
+  const hpScale = getStageHpMultiplier(def.role, stageNumber, balance);
   const scoreScale = 1 + (stageNumber - 1) * 0.4;
   const baseHp = Math.max(1, Math.round(def.hp * hpScale));
   const phases = def.role === 'boss' ? Math.max(1, def.bossPhases) : 1;

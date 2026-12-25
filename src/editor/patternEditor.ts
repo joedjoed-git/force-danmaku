@@ -1,3 +1,4 @@
+import { BalanceConfig, computeBossBulletCount, computeRoleHpMultiplier } from '../game/balanceData';
 import { COLORS } from '../game/constants';
 import {
   cloneMonsters,
@@ -47,11 +48,14 @@ export class PatternEditor {
   private ctx: CanvasRenderingContext2D;
   private monsters: MonsterDef[];
   private bank: MonsterPatternBank;
+  private balance: BalanceConfig;
   private onApply: (monsters: MonsterDef[], bank: MonsterPatternBank) => void;
+  private onOpenBalance: () => void;
   private onClose: () => void;
 
   private activeMonsterId = 'boss';
   private activeSlot = 1; // 1..4
+  private previewStage = 1; // Stage 1..10 preview for Boss bullet volume & HP
   private selectedTrackId: string | null = null;
 
   // Timeline playback state
@@ -74,13 +78,17 @@ export class PatternEditor {
     root: HTMLElement,
     initialMonsters: MonsterDef[],
     initialBank: MonsterPatternBank,
+    initialBalance: BalanceConfig,
     onApply: (monsters: MonsterDef[], bank: MonsterPatternBank) => void,
+    onOpenBalance: () => void,
     onClose: () => void,
   ) {
     this.root = root;
     this.monsters = cloneMonsters(initialMonsters);
     this.bank = clonePatternBank(initialBank);
+    this.balance = initialBalance;
     this.onApply = onApply;
+    this.onOpenBalance = onOpenBalance;
     this.onClose = onClose;
 
     this.buildShell();
@@ -94,9 +102,15 @@ export class PatternEditor {
     this.renderSidebarUI();
   }
 
-  public open(monsters: MonsterDef[], bank: MonsterPatternBank): void {
+  public setBalance(balance: BalanceConfig): void {
+    this.balance = balance;
+    this.renderMonsterSpecPanel();
+  }
+
+  public open(monsters: MonsterDef[], bank: MonsterPatternBank, balance: BalanceConfig): void {
     this.monsters = cloneMonsters(monsters);
     this.bank = clonePatternBank(bank);
+    this.balance = balance;
     if (!this.monsters.some((m) => m.id === this.activeMonsterId)) {
       this.activeMonsterId = this.monsters[0]?.id ?? 'boss';
     }
@@ -150,6 +164,11 @@ export class PatternEditor {
           <div id="pe-slot-tabs" class="pe-slot-tabs"></div>
         </div>
         <div class="pe-top-group">
+          <label class="pe-label">프리뷰</label>
+          <select id="pe-stage-preview" class="pe-select pe-select-sm">
+            ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<option value="${n}">Stage ${n}</option>`).join('')}
+          </select>
+          <button id="pe-btn-balance" class="pe-btn" type="button">⚙ 밸런스</button>
           <button id="pe-btn-reset" class="pe-btn" type="button">기본값</button>
           <button id="pe-btn-export" class="pe-btn" type="button">JSON 내보내기</button>
           <button id="pe-btn-import" class="pe-btn" type="button">JSON 불러오기</button>
@@ -208,6 +227,7 @@ export class PatternEditor {
               <label class="pe-label">색상</label>
               <div id="pe-mob-colors" class="pe-colors"></div>
             </div>
+            <div id="pe-mob-hp-preview" class="pe-track-sub"></div>
           </div>
 
           <div class="pe-section">
@@ -286,6 +306,15 @@ export class PatternEditor {
       setTimeout(() => {
         btn.textContent = '저장 & 게임 적용';
       }, 1000);
+    });
+
+    q<HTMLButtonElement>('#pe-btn-balance').addEventListener('click', () => {
+      this.onOpenBalance();
+    });
+
+    q<HTMLSelectElement>('#pe-stage-preview').addEventListener('change', (e) => {
+      this.previewStage = Number((e.target as HTMLSelectElement).value) || 1;
+      this.renderMonsterSpecPanel();
     });
 
     q<HTMLButtonElement>('#pe-btn-reset').addEventListener('click', () => {
@@ -647,6 +676,14 @@ export class PatternEditor {
         this.renderMonsterSpecPanel();
       });
     });
+
+    const hpPreview = this.root.querySelector('#pe-mob-hp-preview');
+    if (hpPreview) {
+      const m1 = computeRoleHpMultiplier(mob.role, 1, this.balance);
+      const mCur = computeRoleHpMultiplier(mob.role, this.previewStage, this.balance);
+      const mMax = computeRoleHpMultiplier(mob.role, this.balance.maxStages, this.balance);
+      hpPreview.textContent = `실체력 S${this.previewStage}: ${Math.round(mob.hp * mCur)} (S1: ${Math.round(mob.hp * m1)} ~ S${this.balance.maxStages}: ${Math.round(mob.hp * mMax)})`;
+    }
   }
 
   private renderSidebarUI(): void {
@@ -1029,17 +1066,22 @@ export class PatternEditor {
 
     const pat = this.getCurrentPattern();
     const fNow = Math.floor(this.currentFrame);
+    const curMob = this.getCurrentMonster();
 
     for (const track of pat.tracks) {
       if (track.keyframes.length === 0) continue;
-      const count = Math.max(1, Math.round(track.count));
+      const count =
+        curMob.role === 'boss'
+          ? computeBossBulletCount(track.count, this.previewStage, this.balance)
+          : Math.max(1, Math.round(track.count));
+      const bulletRadius = Math.max(3, Math.round(track.radius * this.balance.enemyBulletSizeScale));
       const spreadRad = (track.spreadDeg * Math.PI) / 180;
       const stepRad = (track.angleStepDeg * Math.PI) / 180;
       const isFullRing = track.spreadDeg >= 359;
 
       for (let r = 0; r < track.repeatCount; r++) {
         const startF = track.spawnFrame + r * Math.max(1, track.repeatInterval);
-        const localF = fNow - startF;
+        const localF = (fNow - startF) * this.balance.enemyBulletSpeedScale;
         if (localF < 0) continue;
 
         let baseRot = r * stepRad;
@@ -1054,13 +1096,16 @@ export class PatternEditor {
           }
           const evalPos = evaluatePathAtFrame(track.keyframes, localF, baseRot + offsetRad);
           if (!evalPos) continue;
+          const bx = ENEMY_X + evalPos.dx;
+          const by = ENEMY_Y + evalPos.dy;
+          if (bx < -30 || bx > PREVIEW_W + 30 || by < -30 || by > PREVIEW_H + 30) continue;
           this.drawPreviewBullet(
             ctx,
-            ENEMY_X + evalPos.dx,
-            ENEMY_Y + evalPos.dy,
+            bx,
+            by,
             evalPos.vx,
             evalPos.vy,
-            track.radius,
+            bulletRadius,
             track.color,
             track.shape,
           );

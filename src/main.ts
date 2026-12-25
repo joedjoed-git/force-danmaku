@@ -1,4 +1,5 @@
 import './style.css';
+import { BalanceModal } from './editor/balanceModal';
 import { LevelEditor } from './editor/levelEditor';
 import { PatternEditor } from './editor/patternEditor';
 import { getStageHpMultiplier } from './game/stage';
@@ -41,7 +42,7 @@ let editorOpen = false;
 function renderStageSelectGrid(): void {
   stageGrid.innerHTML = engine.stages
     .map((st) => {
-      const bossMult = getStageHpMultiplier('boss', st.stageNumber).toFixed(1);
+      const bossMult = getStageHpMultiplier('boss', st.stageNumber, engine.balance).toFixed(1);
       const count = st.events.filter((e) => e.type === 'spawn').length;
       return `
         <button class="fe-stage-btn" data-stage="${st.stageNumber}" type="button">
@@ -61,18 +62,34 @@ function renderStageSelectGrid(): void {
   });
 }
 
+// Shared Balance Settings Modal (accessible from both Pattern Editor & Level Design Tool)
+let patternEditor: PatternEditor | null = null;
+let levelEditor: LevelEditor | null = null;
+
+const balanceModal = new BalanceModal(engine.balance, (updatedBalance) => {
+  engine.setBalance(updatedBalance);
+  patternEditor?.setBalance(updatedBalance);
+  levelEditor?.setBalance(updatedBalance);
+  renderStageSelectGrid();
+});
+
+const openBalanceModal = () => {
+  balanceModal.open(engine.balance);
+};
+
 // Pattern & Monster Editor integration
 const editorRoot = document.getElementById('pattern-editor');
-let patternEditor: PatternEditor | null = null;
 if (editorRoot) {
   patternEditor = new PatternEditor(
     editorRoot,
     engine.monsters,
     engine.patternBank,
+    engine.balance,
     (updatedMonsters, updatedBank) => {
       engine.setMonsters(updatedMonsters);
       engine.setPatternBank(updatedBank);
     },
+    openBalanceModal,
     () => {
       editorOpen = false;
     },
@@ -81,13 +98,13 @@ if (editorRoot) {
 
 // Level Design Tool integration
 const levelRoot = document.getElementById('level-editor');
-let levelEditor: LevelEditor | null = null;
 if (levelRoot) {
   levelEditor = new LevelEditor(
     levelRoot,
     engine.monsters,
     engine.patternBank,
     engine.stages,
+    engine.balance,
     (updatedStages) => {
       engine.setStages(updatedStages);
       renderStageSelectGrid();
@@ -99,6 +116,7 @@ if (levelRoot) {
       activeSubScreen = 'none';
       engine.startNewGame(stageNumber);
     },
+    openBalanceModal,
     () => {
       editorOpen = false;
     },
@@ -130,14 +148,14 @@ document.getElementById('btn-title-level-editor')?.addEventListener('click', () 
   if (!levelEditor) return;
   activeSubScreen = 'none';
   editorOpen = true;
-  levelEditor.open(engine.monsters, engine.patternBank, engine.stages);
+  levelEditor.open(engine.monsters, engine.patternBank, engine.stages, engine.balance);
 });
 
 document.getElementById('btn-title-editor')?.addEventListener('click', () => {
   if (!patternEditor) return;
   activeSubScreen = 'none';
   editorOpen = true;
-  patternEditor.open(engine.monsters, engine.patternBank);
+  patternEditor.open(engine.monsters, engine.patternBank, engine.balance);
 });
 
 document.getElementById('btn-title-options')?.addEventListener('click', () => {
