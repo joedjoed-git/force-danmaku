@@ -34,6 +34,7 @@ export class GameRenderer {
     this.drawWaveBeams(state);
     this.drawPlayerBullets(state);
     this.drawEnemies(state);
+    this.drawPickups(state);
     this.drawForcePod(state);
     this.drawOrbitDrones(state);
     if (state.player.alive) {
@@ -154,33 +155,6 @@ export class GameRenderer {
       ctx.stroke();
     }
 
-    // Charge aura + directional aim laser preview when holding Wave Cannon!
-    if (p.isCharging && p.chargeTime > 0.04) {
-      const ratio = Math.min(1, p.chargeTime / PLAYER_CONFIG.maxChargeTime);
-      const r = 10 + ratio * 18;
-      const mx = Math.cos(p.waveAimAngle) * 20;
-      const my = Math.sin(p.waveAimAngle) * 20;
-
-      // Directional preview laser sight
-      ctx.save();
-      ctx.rotate(p.waveAimAngle);
-      ctx.strokeStyle = ratio >= 0.72 ? 'rgba(224, 242, 254, 0.75)' : 'rgba(56, 189, 248, 0.55)';
-      ctx.lineWidth = 2 + ratio * 4;
-      ctx.setLineDash([12, 8]);
-      ctx.beginPath();
-      ctx.moveTo(22, 0);
-      ctx.lineTo(700, 0);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-
-      ctx.strokeStyle = ratio >= 0.72 ? '#e0f2fe' : '#38bdf8';
-      ctx.lineWidth = 2 + ratio * 2;
-      ctx.beginPath();
-      ctx.arc(mx, my, r * (0.85 + Math.random() * 0.25), 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
     // Always draw crisp small hitbox core for danmaku readability
     ctx.fillStyle = 'rgba(244, 63, 94, 0.85)';
     ctx.beginPath();
@@ -193,6 +167,41 @@ export class GameRenderer {
     ctx.fill();
 
     ctx.restore();
+  }
+
+  private drawPickups(state: GameState): void {
+    const ctx = this.ctx;
+    for (const item of state.pickups) {
+      const pulse = 1 + Math.sin(item.age * 10) * 0.12;
+      ctx.save();
+      ctx.translate(Math.round(item.x), Math.round(item.y));
+      ctx.scale(pulse, pulse);
+
+      // Outer glow
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crisp diamond badge
+      ctx.fillStyle = '#0284c7';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -13);
+      ctx.lineTo(13, 0);
+      ctx.lineTo(0, 13);
+      ctx.lineTo(-13, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '800 9px ui-monospace, SFMono-Regular, Consolas, monospace';
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.fillText('+S', 0, 3);
+      ctx.restore();
+    }
   }
 
   private drawForcePod(state: GameState): void {
@@ -384,21 +393,11 @@ export class GameRenderer {
 
     ctx.translate(x, y);
 
-    // Charge progress ring right on the cursor!
-    if (p.isCharging && p.chargeTime > 0.04) {
-      const ratio = Math.min(1, p.chargeTime / PLAYER_CONFIG.maxChargeTime);
-      ctx.strokeStyle = ratio >= 0.72 ? '#e0f2fe' : '#38bdf8';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
-      ctx.stroke();
-    }
-
-    // Crisp geometric crosshair
-    ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
+    // Crisp geometric crosshair (cyan in Focused Linear mode, gold in Spread mode)
+    ctx.strokeStyle = p.fireMode === 'focused' ? 'rgba(56, 189, 248, 0.9)' : 'rgba(251, 191, 36, 0.88)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.arc(0, 0, p.fireMode === 'focused' ? 8 : 12, 0, Math.PI * 2);
     ctx.moveTo(-15, 0);
     ctx.lineTo(-6, 0);
     ctx.moveTo(6, 0);
@@ -409,7 +408,7 @@ export class GameRenderer {
     ctx.lineTo(0, 15);
     ctx.stroke();
 
-    ctx.fillStyle = '#38bdf8';
+    ctx.fillStyle = p.fireMode === 'focused' ? '#38bdf8' : '#fbbf24';
     ctx.beginPath();
     ctx.arc(0, 0, 2, 0, Math.PI * 2);
     ctx.fill();
@@ -708,7 +707,7 @@ export class GameRenderer {
     const u = p.upgrades;
     ctx.font = '700 12px ui-monospace, SFMono-Regular, Consolas, monospace';
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText(`SHOT Lv.${u.multishot}  |  PWR Lv.${u.power}  |  DRONE ${u.drones}`, 22, 92);
+    ctx.fillText(`SHOT ${u.multishot}/${PLAYER_CONFIG.maxMultishot}  |  DRONE ${u.drones}`, 22, 92);
 
     // Top-right: Lives, Bombs, Force status
     ctx.textAlign = 'right';
@@ -749,43 +748,22 @@ export class GameRenderer {
     ctx.fillStyle = '#fbbf24';
     ctx.fillText(`FORCE: ${forceLabel} (BLOCK ${state.force.blockedCount})`, GAME_WIDTH - 22, 90);
 
-    // Bottom-left: Wave Cannon Charge / Cooldown Gauge
+    // Bottom-left: Fire Mode indicator (Spread vs Focused Linear)
     ctx.textAlign = 'left';
-    const gaugeX = 22;
-    const gaugeY = GAME_HEIGHT - 30;
-    const gaugeW = 240;
-    const gaugeH = 12;
-
-    ctx.font = '700 11px ui-monospace, SFMono-Regular, Consolas, monospace';
-    if (p.chargeCooldown > 0) {
-      const cdRatio = 1 - p.chargeCooldown / PLAYER_CONFIG.waveCooldown;
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillText(`WAVE CANNON — COOLDOWN ${p.chargeCooldown.toFixed(1)}s`, gaugeX, gaugeY - 6);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.fillRect(gaugeX, gaugeY, gaugeW, gaugeH);
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
-      ctx.fillRect(gaugeX + 1, gaugeY + 1, (gaugeW - 2) * Math.max(0, cdRatio), gaugeH - 2);
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-      ctx.strokeRect(gaugeX, gaugeY, gaugeW, gaugeH);
-    } else {
-      const chargeRatio = Math.min(1, p.chargeTime / PLAYER_CONFIG.maxChargeTime);
-      ctx.fillStyle = chargeRatio >= 0.72 ? '#e0f2fe' : '#38bdf8';
-      ctx.fillText(
-        chargeRatio >= 0.72
-          ? 'WAVE CANNON — MAX (BULLET CANCEL)'
-          : p.isCharging
-            ? 'WAVE CANNON — CHARGING...'
-            : 'WAVE CANNON — READY',
-        gaugeX,
-        gaugeY - 6,
-      );
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.fillRect(gaugeX, gaugeY, gaugeW, gaugeH);
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-      ctx.strokeRect(gaugeX, gaugeY, gaugeW, gaugeH);
-      ctx.fillStyle = chargeRatio >= 0.72 ? '#e0f2fe' : '#38bdf8';
-      ctx.fillRect(gaugeX + 1, gaugeY + 1, (gaugeW - 2) * chargeRatio, gaugeH - 2);
-    }
+    const modeX = 22;
+    const modeY = GAME_HEIGHT - 24;
+    const isFocused = p.fireMode === 'focused';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(modeX, modeY - 18, 224, 24);
+    ctx.strokeStyle = isFocused ? '#38bdf8' : '#fbbf24';
+    ctx.strokeRect(modeX, modeY - 18, 224, 24);
+    ctx.font = '700 12px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = isFocused ? '#7dd3fc' : '#fde68a';
+    ctx.fillText(
+      isFocused ? 'MODE: 직선 밀집 (좌클릭 전환)' : 'MODE: 부채꼴 확산 (좌클릭 전환)',
+      modeX + 10,
+      modeY - 2,
+    );
 
     // Boss HP Bar at top center
     const boss = state.enemies.find((e) => e.role === 'boss');

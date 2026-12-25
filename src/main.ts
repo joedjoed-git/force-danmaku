@@ -205,7 +205,7 @@ document.getElementById('btn-gameover-title')?.addEventListener('click', () => {
 });
 
 const btnBomb = document.getElementById('btn-bomb');
-const btnCharge = document.getElementById('btn-charge');
+const btnMode = document.getElementById('btn-mode');
 const mobileControls = document.getElementById('mobile-controls');
 
 function syncFrontEndUI(): void {
@@ -242,13 +242,13 @@ function syncFrontEndUI(): void {
       btnBomb.classList.add('cooldown');
     }
   }
-  if (btnCharge) {
-    if (p.chargeCooldown > 0) {
-      btnCharge.textContent = `${Math.ceil(p.chargeCooldown)}s`;
-      btnCharge.classList.add('cooldown');
+  if (btnMode) {
+    if (p.fireMode === 'focused') {
+      btnMode.textContent = '직선';
+      btnMode.classList.add('active');
     } else {
-      btnCharge.textContent = 'WAVE';
-      btnCharge.classList.remove('cooldown');
+      btnMode.textContent = '부채';
+      btnMode.classList.remove('active');
     }
   }
 }

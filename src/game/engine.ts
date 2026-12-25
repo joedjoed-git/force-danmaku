@@ -54,22 +54,19 @@ export function createInitialState(highScore = 0, muted = false): GameState {
       aimX: GAME_WIDTH * 0.65,
       aimY: PLAYER_CONFIG.startY,
       aimAngle: 0,
-      waveAimAngle: 0,
+      fireMode: 'spread',
       autoTargetActive: false,
       autoTargetX: GAME_WIDTH * 0.65,
       autoTargetY: PLAYER_CONFIG.startY,
       fireCooldown: 0,
-      chargeTime: 0,
-      chargeCooldown: 0,
-      isCharging: false,
       invulnTimer: 1.5,
       lives: PLAYER_CONFIG.startingLives,
       bombGauge: 0,
       alive: true,
       upgrades: {
         multishot: 1,
-        power: 1,
         drones: 0,
+        bombRateLevel: 1,
       },
     },
     force: {
@@ -88,6 +85,7 @@ export function createInitialState(highScore = 0, muted = false): GameState {
     waveBeams: [],
     enemyBullets: [],
     enemies: [],
+    pickups: [],
     particles: [],
     floatingTexts: [],
     stars: createStars(),
@@ -173,7 +171,6 @@ export class GameEngine {
     this.state = createInitialState(hs, this.settings.muted);
     this.state.stageNumber = this.startStageNumber;
     this.state.mode = 'playing';
-    this.state.player.chargeCooldown = 0.25;
     this.addFloatingText(GAME_WIDTH * 0.5, GAME_HEIGHT * 0.36, `STAGE ${this.startStageNumber} START!`, '#38bdf8');
   }
 
@@ -273,6 +270,7 @@ export class GameEngine {
     this.updatePlayerBullets(dt);
     this.updateWaveBeams(dt);
     this.updateEnemies(dt);
+    this.updatePickups(dt);
     this.updateEnemyBullets(dt);
     this.updateBombWaves(dt);
     this.updateParticles(dt);
@@ -335,7 +333,8 @@ export class GameEngine {
     }
 
     // Slow passive natural Bomb gauge recharge
-    p.bombGauge = Math.min(100, p.bombGauge + PLAYER_CONFIG.bombPassiveRate * dt);
+    const bombRateMult = 1 + (p.upgrades.bombRateLevel - 1) * 0.25;
+    p.bombGauge = Math.min(100, p.bombGauge + PLAYER_CONFIG.bombPassiveRate * bombRateMult * dt);
 
     const speed = PLAYER_CONFIG.normalSpeed;
 
@@ -393,52 +392,29 @@ export class GameEngine {
       p.aimAngle = Math.atan2(p.aimY - p.y, p.aimX - p.x);
     }
 
-    // Wave Cannon direction: custom drag direction on mobile WAVE button, or standard aimAngle
-    p.waveAimAngle = input.waveAimOverride !== null ? input.waveAimOverride : p.aimAngle;
+    // Left-Click (or Space / Mobile MODE button): Toggle Spread <-> Focused Linear fire mode
+    if (input.modeToggleJustPressed) {
+      p.fireMode = p.fireMode === 'spread' ? 'focused' : 'spread';
+      this.sound.modeToggle(p.fireMode === 'focused');
+      this.addFloatingText(
+        p.x,
+        p.y - 30,
+        p.fireMode === 'focused' ? '직선 밀집' : '부채꼴 확산',
+        p.fireMode === 'focused' ? '#38bdf8' : '#fbbf24',
+      );
+    }
 
     // Bomb trigger (only when Bomb gauge is 100% charged!)
     if (input.bombJustPressed && p.bombGauge >= 100) {
       this.triggerBomb();
     }
 
-    // Charge Wave Cannon with 5s cooldown
-    if (p.chargeCooldown > 0) {
-      p.chargeCooldown = Math.max(0, p.chargeCooldown - dt);
-    }
-
-    if (input.charge && p.chargeCooldown <= 0) {
-      p.isCharging = true;
-      p.chargeTime = Math.min(PLAYER_CONFIG.maxChargeTime, p.chargeTime + dt);
-      if (p.chargeTime >= PLAYER_CONFIG.maxChargeTime) {
-        this.fireWaveCannon(1);
-        p.chargeTime = 0;
-        p.isCharging = false;
-        p.chargeCooldown = PLAYER_CONFIG.waveCooldown;
-      }
-    } else if (p.isCharging) {
-      if (p.chargeTime >= PLAYER_CONFIG.minChargeTime) {
-        const power = Math.min(
-          1,
-          (p.chargeTime - PLAYER_CONFIG.minChargeTime) /
-            (PLAYER_CONFIG.maxChargeTime - PLAYER_CONFIG.minChargeTime),
-        );
-        this.fireWaveCannon(power);
-        p.chargeCooldown = PLAYER_CONFIG.waveCooldown;
-      }
-      p.isCharging = false;
-      p.chargeTime = 0;
-    }
-
-    // Always-on auto-fire main shot toward mouse cursor
+    // Always-on auto-fire main shot toward aim direction
     p.fireCooldown = Math.max(0, p.fireCooldown - dt);
     if (p.fireCooldown <= 0) {
       p.fireCooldown = PLAYER_CONFIG.fireInterval;
       this.firePlayerMainShot();
     }
-  }
-
-  private getPowerMultiplier(): number {
-    return 1 + (this.state.player.upgrades.power - 1) * 0.35;
   }
 
   private firePlayerMainShot(): void {
@@ -448,28 +424,45 @@ export class GameEngine {
     const a = p.aimAngle;
     const cos = Math.cos(a);
     const sin = Math.sin(a);
+    const perpX = -sin;
+    const perpY = cos;
     const muzzleX = p.x + cos * 18;
     const muzzleY = p.y + sin * 18;
 
-    const count = p.upgrades.multishot;
-    const dmgMult = this.getPowerMultiplier();
-    const radius = Math.min(8, 4.5 + (p.upgrades.power - 1) * 0.65);
+    const count = Math.min(PLAYER_CONFIG.maxMultishot, Math.max(1, p.upgrades.multishot));
+    const radius = 5;
 
     if (count === 1) {
-      // Humble 1-stream starter shot so upgrades feel impactful!
       bullets.push({
         x: muzzleX,
         y: muzzleY,
         vx: cos * speed,
         vy: sin * speed,
         radius,
-        damage: 11 * dmgMult,
+        damage: 11,
         color: COLORS.bulletPlayer,
         fromForce: false,
       });
+    } else if (p.fireMode === 'focused') {
+      // Dense parallel linear stream (high single-target focus!)
+      const spacing = count >= 8 ? 5.2 : 6.4;
+      const halfSpan = ((count - 1) * spacing) / 2;
+      for (let i = 0; i < count; i++) {
+        const offset = i * spacing - halfSpan;
+        bullets.push({
+          x: muzzleX + perpX * offset,
+          y: muzzleY + perpY * offset,
+          vx: cos * speed,
+          vy: sin * speed,
+          radius,
+          damage: 9.5,
+          color: '#7dd3fc',
+          fromForce: false,
+        });
+      }
     } else {
-      // Symmetric spread fan around aim direction
-      const step = 0.1;
+      // Symmetric fan spread (wide area coverage!)
+      const step = Math.min(0.095, 0.72 / Math.max(1, count - 1));
       const halfSpan = ((count - 1) * step) / 2;
       for (let i = 0; i < count; i++) {
         const angle = a + i * step - halfSpan;
@@ -479,7 +472,7 @@ export class GameEngine {
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
           radius,
-          damage: 9 * dmgMult,
+          damage: 9.5,
           color: COLORS.bulletPlayer,
           fromForce: false,
         });
@@ -488,32 +481,50 @@ export class GameEngine {
     this.sound.shot();
   }
 
-  private fireWaveCannon(power: number): void {
-    const p = this.state.player;
-    const dmgMult = this.getPowerMultiplier();
-    const halfHeight = 14 + power * 26;
-    const maxLife = 0.28 + power * 0.24;
-    const cancelsBullets = power >= 0.72;
-    const angle = p.waveAimAngle;
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
+  private updatePickups(dt: number): void {
+    const s = this.state;
+    const p = s.player;
+    const remaining = [];
 
-    this.state.waveBeams.push({
-      x: p.x + cos * 22,
-      y: p.y + sin * 22,
-      angle,
-      length: 1550,
-      halfHeight,
-      power,
-      damagePerSec: (360 + power * 520) * dmgMult,
-      life: maxLife,
-      maxLife,
-      cancelsBullets,
-    });
+    for (const item of s.pickups) {
+      item.age += dt;
+      item.x += item.vx * dt;
+      item.y += Math.sin(item.age * 5) * 28 * dt;
 
-    this.addShake(0.18 + power * 0.14, 4 + power * 6);
-    this.sound.waveCannon(power);
-    this.spawnBurst(p.x + cos * 26, p.y + sin * 26, COLORS.waveBeamOuter, 14, 240);
+      if (p.alive) {
+        const dx = p.x - item.x;
+        const dy = p.y - item.y;
+        const dist = Math.hypot(dx, dy);
+
+        // Gentle magnet pull when near player
+        if (dist < 130 && dist > 1) {
+          item.x += (dx / dist) * 320 * dt;
+          item.y += (dy / dist) * 320 * dt;
+        }
+
+        if (dist < 28) {
+          this.sound.pickup();
+          this.spawnBurst(item.x, item.y, '#38bdf8', 14, 180);
+          if (p.upgrades.multishot < PLAYER_CONFIG.maxMultishot) {
+            p.upgrades.multishot += 1;
+            this.addFloatingText(
+              p.x,
+              p.y - 34,
+              `SHOT +1 (${p.upgrades.multishot}/${PLAYER_CONFIG.maxMultishot})`,
+              '#38bdf8',
+            );
+          } else {
+            s.score += 2000;
+            this.addFloatingText(p.x, p.y - 34, 'MAX SHOT +2000', '#fbbf24');
+          }
+          continue;
+        }
+      }
+
+      if (item.x < -40 || item.age > 18) continue;
+      remaining.push(item);
+    }
+    s.pickups = remaining;
   }
 
   private updateDrones(dt: number): void {
@@ -523,7 +534,6 @@ export class GameEngine {
 
     const orbitRadius = 54;
     const orbitSpeed = 2.6;
-    const dmgMult = this.getPowerMultiplier();
 
     for (const drone of s.drones) {
       drone.angle += orbitSpeed * dt;
@@ -534,7 +544,6 @@ export class GameEngine {
       if (drone.fireCooldown <= 0) {
         drone.fireCooldown = 0.36;
 
-        // Auto-target nearest enemy on screen; fallback to player's aimAngle
         let targetAngle = p.aimAngle;
         let bestDistSq = Infinity;
         for (const e of s.enemies) {
@@ -555,7 +564,7 @@ export class GameEngine {
           vx: Math.cos(targetAngle) * spd,
           vy: Math.sin(targetAngle) * spd,
           radius: 4.5,
-          damage: 9.5 * dmgMult,
+          damage: 9.5,
           color: COLORS.bulletDrone,
           fromForce: false,
         });
@@ -567,33 +576,35 @@ export class GameEngine {
     const s = this.state;
     const p = s.player;
     const u = p.upgrades;
-
-    p.chargeTime = 0;
-    p.isCharging = false;
+    const isMaxShot = u.multishot >= PLAYER_CONFIG.maxMultishot;
 
     const options: UpgradeOption[] = [
       {
-        id: 'multishot',
+        id: 'bomb',
         keyLabel: '1',
-        title: '발사체 증가',
-        subtitle: `MULTISHOT  Lv.${u.multishot} → Lv.${u.multishot + 1}`,
-        desc: '메인 샷의 동시 발사 줄기가\n+1 증가합니다.',
+        title: '폭탄 획득',
+        subtitle: `BOMB 100% 완충 + 충전속도 Lv.${u.bombRateLevel + 1}`,
+        desc: '봄 게이지를 즉시 100% 완충하고\n자연·처치 충전 속도가 +25% 상승합니다.',
+        accent: '#f43f5e',
+        currentLevel: u.bombRateLevel,
+      },
+      {
+        id: 'multishot',
+        keyLabel: '2',
+        title: '발사체 수량 증가',
+        subtitle: isMaxShot
+          ? `SHOT MAX (${u.multishot}/${PLAYER_CONFIG.maxMultishot}) +5000점`
+          : `SHOT  ${u.multishot}발 → ${u.multishot + 1}발 (최대 ${PLAYER_CONFIG.maxMultishot})`,
+        desc: isMaxShot
+          ? '이미 최대 발사체 수량에 도달했습니다.\n선택 시 보너스 점수 +5000점을 획득합니다.'
+          : '메인 샷의 동시 발사 수량이 +1 증가합니다.\n(좌클릭으로 부채꼴 ↔ 직선 밀집 전환)',
         accent: '#38bdf8',
         currentLevel: u.multishot,
       },
       {
-        id: 'power',
-        keyLabel: '2',
-        title: '공격력 강화',
-        subtitle: `POWER  Lv.${u.power} → Lv.${u.power + 1}`,
-        desc: '메인 샷, 파동포, 호위 드론의\n화력이 +35% 상승합니다.',
-        accent: '#f43f5e',
-        currentLevel: u.power,
-      },
-      {
         id: 'drone',
         keyLabel: '3',
-        title: '호위 드론 추가',
+        title: '드론 획득',
         subtitle: `ORBIT DRONE  ${u.drones}기 → ${u.drones + 1}기`,
         desc: '기체 주위를 선회하며 가까운 적을\n자동 조준 공격하는 드론을 추가합니다.',
         accent: '#34d399',
@@ -645,10 +656,15 @@ export class GameEngine {
     const s = this.state;
     const p = s.player;
 
-    if (id === 'multishot') {
-      p.upgrades.multishot += 1;
-    } else if (id === 'power') {
-      p.upgrades.power += 1;
+    if (id === 'bomb') {
+      p.bombGauge = 100;
+      p.upgrades.bombRateLevel += 1;
+    } else if (id === 'multishot') {
+      if (p.upgrades.multishot < PLAYER_CONFIG.maxMultishot) {
+        p.upgrades.multishot += 1;
+      } else {
+        s.score += 5000;
+      }
     } else if (id === 'drone') {
       p.upgrades.drones += 1;
       // Rebuild evenly spaced orbit drones around player
@@ -677,8 +693,8 @@ export class GameEngine {
     s.enemies.length = 0;
     s.enemyBullets.length = 0;
     s.waveBeams.length = 0;
+    s.pickups.length = 0;
     p.invulnTimer = 1.6;
-    p.chargeCooldown = 0.35;
     s.mode = 'playing';
 
     this.addFloatingText(GAME_WIDTH * 0.5, GAME_HEIGHT * 0.36, `STAGE ${s.stageNumber} START!`, '#38bdf8');
@@ -1140,8 +1156,21 @@ export class GameEngine {
 
       // Destroyed — charge Bomb gauge by monster role (normal 5% / elite 10% / boss 20%)
       const s = this.state;
-      const bombGain = e.role === 'normal' ? 5 : e.role === 'elite' ? 10 : 20;
+      const bombRateMult = 1 + (s.player.upgrades.bombRateLevel - 1) * 0.25;
+      const bombGain = (e.role === 'normal' ? 5 : e.role === 'elite' ? 10 : 20) * bombRateMult;
       s.player.bombGauge = Math.min(100, s.player.bombGauge + bombGain);
+
+      // Elite enemies drop a +SHOT powerup item!
+      if (e.role === 'elite') {
+        s.pickups.push({
+          x: e.x,
+          y: e.y,
+          vx: -72,
+          vy: 0,
+          kind: 'shot',
+          age: 0,
+        });
+      }
 
       s.chain += 1;
       s.chainTimer = 3.0;
@@ -1265,8 +1294,6 @@ export class GameEngine {
     const p = s.player;
 
     p.lives -= 1;
-    p.chargeTime = 0;
-    p.isCharging = false;
     s.chain = 0;
     this.addShake(0.45, 13);
     this.sound.playerHit();

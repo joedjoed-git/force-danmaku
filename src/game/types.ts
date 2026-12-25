@@ -6,7 +6,9 @@ export interface GameSettings {
   screenShake: boolean;
 }
 
-export type UpgradeId = 'multishot' | 'power' | 'drone';
+export type UpgradeId = 'bomb' | 'multishot' | 'drone';
+
+export type FireMode = 'spread' | 'focused';
 
 export interface UpgradeOption {
   id: UpgradeId;
@@ -19,9 +21,18 @@ export interface UpgradeOption {
 }
 
 export interface PlayerUpgrades {
-  multishot: number;
-  power: number;
+  multishot: number; // 1..10
   drones: number;
+  bombRateLevel: number;
+}
+
+export interface PickupItem {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  kind: 'shot';
+  age: number;
 }
 
 export interface OrbitDrone {
@@ -40,14 +51,13 @@ export interface InputState {
   down: boolean;
   left: boolean;
   right: boolean;
-  charge: boolean;
   mouseX: number;
   mouseY: number;
   mouseLeftJustPressed: boolean;
   isTouchMode: boolean;
   touchMoveDx: number;
   touchMoveDy: number;
-  waveAimOverride: number | null;
+  modeToggleJustPressed: boolean;
   digitJustPressed: number | null;
   forceJustPressed: boolean;
   bombJustPressed: boolean;
@@ -65,14 +75,11 @@ export interface Player {
   aimX: number;
   aimY: number;
   aimAngle: number;
-  waveAimAngle: number;
+  fireMode: FireMode;
   autoTargetActive: boolean;
   autoTargetX: number;
   autoTargetY: number;
   fireCooldown: number;
-  chargeTime: number;
-  chargeCooldown: number;
-  isCharging: boolean;
   invulnTimer: number;
   lives: number;
   bombGauge: number; // 0..100%
@@ -237,6 +244,7 @@ export interface GameState {
   waveBeams: WaveBeam[];
   enemyBullets: EnemyBullet[];
   enemies: Enemy[];
+  pickups: PickupItem[];
   particles: Particle[];
   floatingTexts: FloatingText[];
   stars: Star[];

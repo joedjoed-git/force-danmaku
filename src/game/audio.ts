@@ -105,4 +105,17 @@ export class SoundEngine {
     this.tone(523.25, 659.25, 0.12, 'triangle', 0.1);
     setTimeout(() => this.tone(659.25, 1046.5, 0.18, 'triangle', 0.1), 85);
   }
+
+  public modeToggle(focused: boolean): void {
+    if (focused) {
+      this.tone(520, 880, 0.06, 'triangle', 0.065);
+    } else {
+      this.tone(820, 480, 0.06, 'triangle', 0.065);
+    }
+  }
+
+  public pickup(): void {
+    this.tone(660, 990, 0.09, 'sine', 0.09);
+    setTimeout(() => this.tone(990, 1320, 0.12, 'sine', 0.08), 70);
+  }
 }
