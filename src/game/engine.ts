@@ -112,6 +112,20 @@ export function createInitialState(
   };
 }
 
+export function getWitchBGrowth(level: number): { straight: number; homing: number } {
+  const lv = Math.max(1, Math.round(level));
+  // Homing missiles unlock at Lv 4, 7, 10, 13 (max 4); straight shots cap at 10!
+  const homing = Math.min(4, Math.floor((lv - 1) / 3));
+  const straight = Math.min(10, lv - homing);
+  return { straight, homing };
+}
+
+export function getWitchCCrystalShots(level: number): number {
+  const lv = Math.max(1, Math.round(level));
+  // 1 -> 2 (Lv4) -> 3 (Lv7) -> 4 (Lv10) -> 5 (Lv13)
+  return Math.min(5, 1 + Math.floor((lv - 1) / 3));
+}
+
 export class GameEngine {
   public state: GameState;
   public sound: SoundEngine;
@@ -443,13 +457,57 @@ export class GameEngine {
     const lv = Math.min(this.balance.maxMultishot, Math.max(1, p.upgrades.multishot));
     const cos = Math.cos(p.aimAngle);
     const sin = Math.sin(p.aimAngle);
-    const halfHeight = Math.round(7 + (lv - 1) * 1.6);
+    const startX = p.x + cos * 22;
+    const startY = p.y + sin * 22;
+    // Beam visibly thickens as Witch C levels up (6px -> 24px half-height!)
+    const halfHeight = Math.round(6 + (lv - 1) * 1.3);
     const dps = 155 + (lv - 1) * 44;
+
+    // Find enemy closest to player's Aim ray (within a generous magnetic cone) for curved tracking!
+    let bestTarget: Enemy | null = null;
+    let bestScore = Infinity;
+    for (const e of s.enemies) {
+      if (e.x > GAME_WIDTH + 30 || e.x < -30) continue;
+      const dx = e.x - startX;
+      const dy = e.y - startY;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 10) continue;
+      const angleToEnemy = Math.atan2(dy, dx);
+      let diff = angleToEnemy - p.aimAngle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (Math.abs(diff) <= 0.78) {
+        // Prefer enemies near the aim ray (weighted angular error + distance)
+        const perpDist = Math.abs(-dx * sin + dy * cos);
+        const score = perpDist * 1.8 + dist * 0.28;
+        if (score < bestScore) {
+          bestScore = score;
+          bestTarget = e;
+        }
+      }
+    }
+
+    let ctrlX: number | undefined;
+    let ctrlY: number | undefined;
+    let endX: number | undefined;
+    let endY: number | undefined;
+    let lockedEnemyId: number | null = null;
+
+    if (bestTarget) {
+      lockedEnemyId = bestTarget.id;
+      const dist = Math.hypot(bestTarget.x - startX, bestTarget.y - startY);
+      // Bézier control point projects forward along player's aim direction so the laser curves smoothly!
+      const ctrlDist = Math.min(340, dist * 0.55);
+      ctrlX = startX + cos * ctrlDist;
+      ctrlY = startY + sin * ctrlDist;
+      endX = bestTarget.x;
+      endY = bestTarget.y;
+    }
 
     if (s.waveBeams.length === 0) {
       s.waveBeams.push({
-        x: p.x + cos * 22,
-        y: p.y + sin * 22,
+        x: startX,
+        y: startY,
         angle: p.aimAngle,
         length: 1550,
         halfHeight,
@@ -458,17 +516,27 @@ export class GameEngine {
         life: 0.08,
         maxLife: 0.08,
         cancelsBullets: false,
+        ctrlX,
+        ctrlY,
+        endX,
+        endY,
+        lockedEnemyId,
       });
     } else {
       const b = s.waveBeams[0];
-      b.x = p.x + cos * 22;
-      b.y = p.y + sin * 22;
+      b.x = startX;
+      b.y = startY;
       b.angle = p.aimAngle;
       b.halfHeight = halfHeight;
       b.damagePerSec = dps;
       b.power = Math.min(1, lv / this.balance.maxMultishot);
       b.life = 0.08;
       b.maxLife = 0.08;
+      b.ctrlX = ctrlX;
+      b.ctrlY = ctrlY;
+      b.endX = endX;
+      b.endY = endY;
+      b.lockedEnemyId = lockedEnemyId;
     }
   }
 
@@ -487,7 +555,8 @@ export class GameEngine {
     cd.fireCooldown = Math.max(0, cd.fireCooldown - dt);
     if (cd.fireCooldown <= 0) {
       const lv = Math.min(this.balance.maxMultishot, Math.max(1, p.upgrades.multishot));
-      cd.fireCooldown = Math.max(0.14, 0.28 - (lv - 1) * 0.008);
+      const shardCount = getWitchCCrystalShots(lv);
+      cd.fireCooldown = Math.max(0.18, 0.28 - (lv - 1) * 0.005);
 
       let targetAngle = p.aimAngle;
       let bestDistSq = Infinity;
@@ -503,17 +572,21 @@ export class GameEngine {
       }
 
       const spd = 1040;
-      const dmg = 11 + Math.floor((lv - 1) * 1.4);
-      s.playerBullets.push({
-        x: cd.x,
-        y: cd.y,
-        vx: Math.cos(targetAngle) * spd,
-        vy: Math.sin(targetAngle) * spd,
-        radius: 10,
-        damage: dmg,
-        color: '#c084fc',
-        fromForce: false,
-      });
+      const spreadStep = 0.14;
+      const halfSpan = ((shardCount - 1) * spreadStep) / 2;
+      for (let i = 0; i < shardCount; i++) {
+        const ang = targetAngle + i * spreadStep - halfSpan;
+        s.playerBullets.push({
+          x: cd.x,
+          y: cd.y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          radius: 10,
+          damage: 11,
+          color: '#c084fc',
+          fromForce: false,
+        });
+      }
     }
   }
 
@@ -529,25 +602,15 @@ export class GameEngine {
     const muzzleX = p.x + cos * 18;
     const muzzleY = p.y + sin * 18;
 
-    const count = Math.min(this.balance.maxMultishot, Math.max(1, p.upgrades.multishot));
+    const lv = Math.min(this.balance.maxMultishot, Math.max(1, p.upgrades.multishot));
     const radius = Math.round(8 * 1.5); // 12px PC bullet
 
-    if (count === 1) {
-      bullets.push({
-        x: muzzleX,
-        y: muzzleY,
-        vx: cos * speed,
-        vy: sin * speed,
-        radius,
-        damage: 11,
-        color: p.witchId === 'witch_a' ? '#fbbf24' : '#38bdf8',
-        fromForce: false,
-      });
-    } else if (p.witchId === 'witch_b') {
-      // Witch B: Dense parallel linear barrage!
-      const spacing = count >= 12 ? 4.4 : count >= 8 ? 5.2 : 6.4;
-      const halfSpan = ((count - 1) * spacing) / 2;
-      for (let i = 0; i < count; i++) {
+    if (p.witchId === 'witch_b') {
+      // Witch B: Straight linear shots (max 10) + Homing missiles (max 4, unlocked at Lv 4, 7, 10, 13)!
+      const { straight, homing } = getWitchBGrowth(lv);
+      const spacing = straight >= 8 ? 5.2 : 6.4;
+      const halfSpan = ((straight - 1) * spacing) / 2;
+      for (let i = 0; i < straight; i++) {
         const offset = i * spacing - halfSpan;
         bullets.push({
           x: muzzleX + perpX * offset,
@@ -560,22 +623,58 @@ export class GameEngine {
           fromForce: false,
         });
       }
+
+      // Fire Homing Missiles every 3rd main-shot volley so they arc cleanly without clutter
+      if (homing > 0 && Math.floor(this.state.stageTime / PLAYER_CONFIG.fireInterval) % 3 === 0) {
+        const homingSpd = 680;
+        for (let i = 0; i < homing; i++) {
+          const side = i % 2 === 0 ? -1 : 1;
+          const tier = Math.floor(i / 2) + 1;
+          const launchAngle = a + side * (0.45 + tier * 0.22);
+          bullets.push({
+            x: p.x + perpX * side * (12 + tier * 6),
+            y: p.y + perpY * side * (12 + tier * 6),
+            vx: Math.cos(launchAngle) * homingSpd,
+            vy: Math.sin(launchAngle) * homingSpd,
+            radius: 10,
+            damage: 14,
+            color: '#2dd4bf',
+            fromForce: false,
+            homing: true,
+            homingTurnRate: 7.8,
+          });
+        }
+      }
     } else {
-      // Witch A: Wide symmetric fan spread!
-      const step = Math.min(0.095, 0.82 / Math.max(1, count - 1));
-      const halfSpan = ((count - 1) * step) / 2;
-      for (let i = 0; i < count; i++) {
-        const angle = a + i * step - halfSpan;
+      // Witch A: Pure Spread fan scaling continuously from 1 up to 15 projectiles!
+      const count = lv;
+      if (count === 1) {
         bullets.push({
           x: muzzleX,
           y: muzzleY,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
+          vx: cos * speed,
+          vy: sin * speed,
           radius,
-          damage: 9.5,
+          damage: 11,
           color: '#fbbf24',
           fromForce: false,
         });
+      } else {
+        const step = Math.min(0.095, 0.88 / Math.max(1, count - 1));
+        const halfSpan = ((count - 1) * step) / 2;
+        for (let i = 0; i < count; i++) {
+          const angle = a + i * step - halfSpan;
+          bullets.push({
+            x: muzzleX,
+            y: muzzleY,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            radius,
+            damage: 9.5,
+            color: '#fbbf24',
+            fromForce: false,
+          });
+        }
       }
     }
     this.sound.shot();
@@ -987,6 +1086,34 @@ export class GameEngine {
     const s = this.state;
     const next = [];
     for (const b of s.playerBullets) {
+      // Witch B's Homing Missiles smoothly steer toward nearest enemy on screen!
+      if (b.homing && s.enemies.length > 0) {
+        let nearest: Enemy | null = null;
+        let bestDistSq = Infinity;
+        for (const e of s.enemies) {
+          if (e.x > GAME_WIDTH + 30 || e.x < -30) continue;
+          const dx = e.x - b.x;
+          const dy = e.y - b.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            nearest = e;
+          }
+        }
+        if (nearest) {
+          const speed = Math.hypot(b.vx, b.vy) || 680;
+          const curAng = Math.atan2(b.vy, b.vx);
+          const targetAng = Math.atan2(nearest.y - b.y, nearest.x - b.x);
+          let diff = targetAng - curAng;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const maxTurn = (b.homingTurnRate ?? 7.5) * dt;
+          const newAng = curAng + Math.max(-maxTurn, Math.min(maxTurn, diff));
+          b.vx = Math.cos(newAng) * speed;
+          b.vy = Math.sin(newAng) * speed;
+        }
+      }
+
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       if (b.x < -40 || b.x > GAME_WIDTH + 40 || b.y < -40 || b.y > GAME_HEIGHT + 40) {
@@ -1021,22 +1148,51 @@ export class GameEngine {
       beam.life -= dt;
       if (beam.life <= 0) continue;
 
-      // Track player's position and aim angle smoothly during beam emission
       const cos = Math.cos(beam.angle);
       const sin = Math.sin(beam.angle);
       beam.x = p.x + cos * 22;
       beam.y = p.y + sin * 22;
 
-      // Piercing damage to all enemies in angled beam corridor
-      for (const e of s.enemies) {
-        const dx = e.x - beam.x;
-        const dy = e.y - beam.y;
-        const proj = dx * cos + dy * sin;
-        const perp = Math.abs(-dx * sin + dy * cos);
-        if (proj >= -e.radius && proj <= beam.length + e.radius && perp <= beam.halfHeight + e.radius) {
-          this.damageEnemy(e, beam.damagePerSec * dt);
-          if (Math.random() < 0.5) {
-            this.spawnSpark(e.x - cos * e.radius * 0.6, e.y - sin * e.radius * 0.6, COLORS.waveBeamInner, 2);
+      if (
+        beam.ctrlX !== undefined &&
+        beam.ctrlY !== undefined &&
+        beam.endX !== undefined &&
+        beam.endY !== undefined
+      ) {
+        // Curved Bézier tracking laser collision (sample 12 points along the curve + locked enemy!)
+        const samples = 12;
+        const hitIds = new Set<number>();
+        for (let i = 1; i <= samples; i++) {
+          const t = i / samples;
+          const mt = 1 - t;
+          const sx = mt * mt * beam.x + 2 * mt * t * beam.ctrlX + t * t * beam.endX;
+          const sy = mt * mt * beam.y + 2 * mt * t * beam.ctrlY + t * t * beam.endY;
+          for (const e of s.enemies) {
+            if (hitIds.has(e.id)) continue;
+            const r = beam.halfHeight + e.radius;
+            const dx = e.x - sx;
+            const dy = e.y - sy;
+            if (dx * dx + dy * dy <= r * r) {
+              hitIds.add(e.id);
+              this.damageEnemy(e, beam.damagePerSec * dt);
+              if (Math.random() < 0.45) {
+                this.spawnSpark(sx, sy, '#f5d0fe', 2);
+              }
+            }
+          }
+        }
+      } else {
+        // Straight piercing laser collision
+        for (const e of s.enemies) {
+          const dx = e.x - beam.x;
+          const dy = e.y - beam.y;
+          const proj = dx * cos + dy * sin;
+          const perp = Math.abs(-dx * sin + dy * cos);
+          if (proj >= -e.radius && proj <= beam.length + e.radius && perp <= beam.halfHeight + e.radius) {
+            this.damageEnemy(e, beam.damagePerSec * dt);
+            if (Math.random() < 0.5) {
+              this.spawnSpark(e.x - cos * e.radius * 0.6, e.y - sin * e.radius * 0.6, COLORS.waveBeamInner, 2);
+            }
           }
         }
       }

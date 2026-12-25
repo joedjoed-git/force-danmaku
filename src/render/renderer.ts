@@ -1,4 +1,5 @@
 import { COLORS, FORCE_CONFIG, GAME_HEIGHT, GAME_WIDTH, getUpgradeCardRects, PLAYER_CONFIG } from '../game/constants';
+import { getWitchBGrowth, getWitchCCrystalShots } from '../game/engine';
 import { Enemy, EnemyBullet, GameState } from '../game/types';
 import { AssetStore } from './assets';
 
@@ -500,15 +501,33 @@ export class GameRenderer {
   private drawPlayerBullets(state: GameState): void {
     const ctx = this.ctx;
     for (const b of state.playerBullets) {
-      const h = Math.round(Math.max(7, b.radius * 1.1));
-      const w = Math.round(Math.max(26, b.radius * 3.6));
       ctx.save();
       ctx.translate(Math.round(b.x), Math.round(b.y));
       ctx.rotate(Math.atan2(b.vy, b.vx));
-      ctx.fillStyle = b.color;
-      ctx.fillRect(-Math.round(w * 0.5), -Math.round(h * 0.5), w, h);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-Math.round(w * 0.32), -Math.round(h * 0.25), Math.round(w * 0.64), Math.round(h * 0.5));
+
+      if (b.homing) {
+        // Witch B's Homing Missile (distinct teal glowing arrow-missile!)
+        const r = Math.round(b.radius);
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(r * 1.7), 0);
+        ctx.lineTo(-Math.round(r * 1.1), -Math.round(r * 0.85));
+        ctx.lineTo(-Math.round(r * 0.5), 0);
+        ctx.lineTo(-Math.round(r * 1.1), Math.round(r * 0.85));
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(Math.round(r * 0.3), 0, Math.round(r * 0.38), 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const h = Math.round(Math.max(7, b.radius * 1.1));
+        const w = Math.round(Math.max(26, b.radius * 3.6));
+        ctx.fillStyle = b.color;
+        ctx.fillRect(-Math.round(w * 0.5), -Math.round(h * 0.5), w, h);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-Math.round(w * 0.32), -Math.round(h * 0.25), Math.round(w * 0.64), Math.round(h * 0.5));
+      }
       ctx.restore();
     }
   }
@@ -523,26 +542,62 @@ export class GameRenderer {
 
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.translate(beam.x, beam.y);
-      ctx.rotate(beam.angle);
 
-      // Outer plasma/aether glow
-      ctx.fillStyle = isWitchC ? 'rgba(168, 85, 247, 0.36)' : 'rgba(56, 189, 248, 0.45)';
-      ctx.fillRect(0, -h * 1.45, beam.length, h * 2.9);
+      if (
+        beam.ctrlX !== undefined &&
+        beam.ctrlY !== undefined &&
+        beam.endX !== undefined &&
+        beam.endY !== undefined
+      ) {
+        // Curved Bézier tracking laser (Witch C!)
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.34)';
+        ctx.lineWidth = h * 2.9;
+        ctx.beginPath();
+        ctx.moveTo(beam.x, beam.y);
+        ctx.quadraticCurveTo(beam.ctrlX, beam.ctrlY, beam.endX, beam.endY);
+        ctx.stroke();
 
-      // Main beam body
-      ctx.fillStyle = isWitchC ? '#a855f7' : COLORS.waveBeamOuter;
-      ctx.fillRect(0, -h, beam.length, h * 2);
+        ctx.strokeStyle = '#a855f7';
+        ctx.lineWidth = h * 1.85;
+        ctx.beginPath();
+        ctx.moveTo(beam.x, beam.y);
+        ctx.quadraticCurveTo(beam.ctrlX, beam.ctrlY, beam.endX, beam.endY);
+        ctx.stroke();
 
-      // White hot core
-      ctx.fillStyle = isWitchC ? '#f5d0fe' : COLORS.waveBeamInner;
-      ctx.fillRect(0, -h * 0.45, beam.length, h * 0.9);
+        ctx.strokeStyle = '#f5d0fe';
+        ctx.lineWidth = h * 0.85;
+        ctx.beginPath();
+        ctx.moveTo(beam.x, beam.y);
+        ctx.quadraticCurveTo(beam.ctrlX, beam.ctrlY, beam.endX, beam.endY);
+        ctx.stroke();
 
-      // Muzzle flare
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(0, 0, h * 1.15, 0, Math.PI * 2);
-      ctx.fill();
+        // Searing impact flare on the tracked enemy!
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(beam.endX, beam.endY, h * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(beam.x, beam.y, h * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.translate(beam.x, beam.y);
+        ctx.rotate(beam.angle);
+
+        ctx.fillStyle = isWitchC ? 'rgba(168, 85, 247, 0.36)' : 'rgba(56, 189, 248, 0.45)';
+        ctx.fillRect(0, -h * 1.45, beam.length, h * 2.9);
+
+        ctx.fillStyle = isWitchC ? '#a855f7' : COLORS.waveBeamOuter;
+        ctx.fillRect(0, -h, beam.length, h * 2);
+
+        ctx.fillStyle = isWitchC ? '#f5d0fe' : COLORS.waveBeamInner;
+        ctx.fillRect(0, -h * 0.45, beam.length, h * 0.9);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, h * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       ctx.restore();
     }
@@ -951,22 +1006,25 @@ export class GameRenderer {
       ctx.fillText('SHIELD: NONE (SHD 아이템 획득 시 생성)', GAME_WIDTH - 22, 90);
     }
 
-    // Bottom-left: Selected Witch character badge
+    // Bottom-left: Selected Witch character + live growth status badge
     ctx.textAlign = 'left';
     const modeX = 22;
     const modeY = GAME_HEIGHT - 24;
-    const witchLabel =
-      p.witchId === 'witch_a'
-        ? 'A 마녀 · 부채꼴 확산형'
-        : p.witchId === 'witch_b'
-          ? 'B 마녀 · 직선 밀집형'
-          : 'C 마녀 · 레이저 + 크리스탈 드론';
-    const witchAccent =
-      p.witchId === 'witch_a' ? '#fbbf24' : p.witchId === 'witch_b' ? '#38bdf8' : '#c084fc';
+    let witchLabel = `A 마녀 · 부채꼴 ${p.upgrades.multishot}발`;
+    let witchAccent = '#fbbf24';
+    if (p.witchId === 'witch_b') {
+      const g = getWitchBGrowth(p.upgrades.multishot);
+      witchLabel = `B 마녀 · 직선 ${g.straight}발 + 유도탄 ${g.homing}발`;
+      witchAccent = '#38bdf8';
+    } else if (p.witchId === 'witch_c') {
+      const cShots = getWitchCCrystalShots(p.upgrades.multishot);
+      witchLabel = `C 마녀 · 추적레이저 Lv.${p.upgrades.multishot} + 크리스탈 ${cShots}발`;
+      witchAccent = '#c084fc';
+    }
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.fillRect(modeX, modeY - 18, 248, 24);
+    ctx.fillRect(modeX, modeY - 18, 310, 24);
     ctx.strokeStyle = witchAccent;
-    ctx.strokeRect(modeX, modeY - 18, 248, 24);
+    ctx.strokeRect(modeX, modeY - 18, 310, 24);
     ctx.font = '700 12px ui-monospace, SFMono-Regular, Consolas, monospace';
     ctx.fillStyle = witchAccent;
     ctx.fillText(witchLabel, modeX + 10, modeY - 2);

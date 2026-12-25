@@ -136,7 +136,7 @@ export class BalanceModal {
       normalHpMax: num('#bal-n-max', 1.95, 0.5, 10),
       eliteHpMin: num('#bal-e-min', 3.0, 1, 20),
       eliteHpMax: num('#bal-e-max', 4.8, 1, 20),
-      bossHpMin: num('#bal-b-min', 10.0, 1, 50),
+      bossHpMin: num('#bal-b-min', 5.0, 1, 50),
       bossHpMax: num('#bal-b-max', 19.5, 1, 50),
       bossBulletBoostPerStage: num('#bal-boss-boost', 0.3, 0, 2),
       enemyBulletSpeedScale: num('#bal-spd-scale', 1.0, 0.2, 3),

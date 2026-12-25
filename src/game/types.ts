@@ -117,6 +117,8 @@ export interface PlayerBullet {
   damage: number;
   color: string;
   fromForce: boolean;
+  homing?: boolean;
+  homingTurnRate?: number;
 }
 
 export interface WaveBeam {
@@ -130,6 +132,12 @@ export interface WaveBeam {
   life: number;
   maxLife: number;
   cancelsBullets: boolean;
+  // Optional curved tracking target (Witch C's homing Bézier laser!)
+  ctrlX?: number;
+  ctrlY?: number;
+  endX?: number;
+  endY?: number;
+  lockedEnemyId?: number | null;
 }
 
 export interface BulletPathMotion {
