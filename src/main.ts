@@ -235,6 +235,7 @@ document.getElementById('btn-ending-title')?.addEventListener('click', () => {
   engine.returnToTitle();
 });
 
+const btnForce = document.getElementById('btn-force');
 const btnBomb = document.getElementById('btn-bomb');
 const btnMode = document.getElementById('btn-mode');
 const mobileControls = document.getElementById('mobile-controls');
@@ -264,6 +265,15 @@ function syncFrontEndUI(): void {
   }
 
   const p = s.player;
+  if (btnForce) {
+    if (s.force.active) {
+      btnForce.textContent = `${Math.ceil(s.force.life)}s`;
+      btnForce.classList.remove('cooldown');
+    } else {
+      btnForce.textContent = 'SHLD';
+      btnForce.classList.add('cooldown');
+    }
+  }
   if (btnBomb) {
     const pct = Math.floor(p.bombGauge);
     if (pct >= 100) {

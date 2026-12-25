@@ -177,29 +177,64 @@ export class GameRenderer {
       ctx.translate(Math.round(item.x), Math.round(item.y));
       ctx.scale(pulse, pulse);
 
-      // Outer glow
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
-      ctx.beginPath();
-      ctx.arc(0, 0, 18, 0, Math.PI * 2);
-      ctx.fill();
+      if (item.kind === 'gem') {
+        // High-score faceted GEM pickup (golden-emerald sparkle!)
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.32)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 20, 0, Math.PI * 2);
+        ctx.fill();
 
-      // Crisp diamond badge
-      ctx.fillStyle = '#0284c7';
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, -13);
-      ctx.lineTo(13, 0);
-      ctx.lineTo(0, 13);
-      ctx.lineTo(-13, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+        ctx.fillStyle = '#10b981';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -15);
+        ctx.lineTo(12, -5);
+        ctx.lineTo(8, 13);
+        ctx.lineTo(-8, 13);
+        ctx.lineTo(-12, -5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
 
-      ctx.font = '800 9px ui-monospace, SFMono-Regular, Consolas, monospace';
-      ctx.fillStyle = '#ffffff';
-      ctx.textAlign = 'center';
-      ctx.fillText('+S', 0, 3);
+        // Facet highlight
+        ctx.fillStyle = '#a7f3d0';
+        ctx.beginPath();
+        ctx.moveTo(0, -11);
+        ctx.lineTo(6, -4);
+        ctx.lineTo(0, 4);
+        ctx.lineTo(-6, -4);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.font = '800 8px ui-monospace, SFMono-Regular, Consolas, monospace';
+        ctx.fillStyle = '#fef08a';
+        ctx.textAlign = 'center';
+        ctx.fillText('GEM', 0, 24);
+      } else {
+        // +SHOT powerup badge
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 18, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#0284c7';
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -13);
+        ctx.lineTo(13, 0);
+        ctx.lineTo(0, 13);
+        ctx.lineTo(-13, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = '800 9px ui-monospace, SFMono-Regular, Consolas, monospace';
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.fillText('+S', 0, 3);
+      }
       ctx.restore();
     }
   }
@@ -208,6 +243,12 @@ export class GameRenderer {
     const ctx = this.ctx;
     const f = state.force;
     const p = state.player;
+    if (!f.active) return;
+
+    // Flicker warning during final 2 seconds before shield expires
+    if (f.life < 2.0 && Math.floor(f.life * 14) % 2 === 0) {
+      return;
+    }
 
     // Tether line when attached or recalling
     if (f.state === 'attached_front' || f.state === 'attached_rear' || f.state === 'recalling') {
@@ -231,7 +272,15 @@ export class GameRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Rotating crystalline hexagon inside Force Pod
+    // Remaining lifetime arc around the timed shield!
+    const lifeRatio = Math.max(0, Math.min(1, f.life / Math.max(0.1, f.maxLife)));
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, FORCE_CONFIG.radius + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lifeRatio);
+    ctx.stroke();
+
+    // Rotating crystalline hexagon inside Shield
     ctx.rotate(f.angle);
     ctx.fillStyle = COLORS.forceRing;
     ctx.strokeStyle = '#fef3c7';
@@ -298,15 +347,15 @@ export class GameRenderer {
   private drawPlayerBullets(state: GameState): void {
     const ctx = this.ctx;
     for (const b of state.playerBullets) {
-      const h = Math.max(4.5, b.radius * 1.05);
-      const w = Math.max(18, b.radius * 3.8);
+      const h = Math.round(Math.max(7, b.radius * 1.1));
+      const w = Math.round(Math.max(26, b.radius * 3.6));
       ctx.save();
-      ctx.translate(b.x, b.y);
+      ctx.translate(Math.round(b.x), Math.round(b.y));
       ctx.rotate(Math.atan2(b.vy, b.vx));
       ctx.fillStyle = b.color;
-      ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
+      ctx.fillRect(-Math.round(w * 0.5), -Math.round(h * 0.5), w, h);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-w * 0.32, -h * 0.22, w * 0.64, h * 0.44);
+      ctx.fillRect(-Math.round(w * 0.32), -Math.round(h * 0.25), Math.round(w * 0.64), Math.round(h * 0.5));
       ctx.restore();
     }
   }
@@ -737,16 +786,13 @@ export class GameRenderer {
     ctx.strokeStyle = bombReady ? '#fda4af' : 'rgba(244, 63, 94, 0.45)';
     ctx.strokeRect(bombBarX, bombBarY, bombBarW, bombBarH);
 
-    const forceLabel =
-      state.force.state === 'attached_front'
-        ? 'FRONT LOCK'
-        : state.force.state === 'attached_rear'
-          ? 'REAR LOCK'
-          : state.force.state === 'floating'
-            ? 'DEPLOYED'
-            : state.force.state.toUpperCase();
-    ctx.fillStyle = '#fbbf24';
-    ctx.fillText(`FORCE: ${forceLabel} (BLOCK ${state.force.blockedCount})`, GAME_WIDTH - 22, 90);
+    if (state.force.active) {
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillText(`SHIELD ${state.force.life.toFixed(1)}s (BLOCK ${state.force.blockedCount})`, GAME_WIDTH - 22, 90);
+    } else {
+      ctx.fillStyle = '#64748b';
+      ctx.fillText('SHIELD: NONE (엘리트 처치 시 생성)', GAME_WIDTH - 22, 90);
+    }
 
     // Bottom-left: Fire Mode indicator (Spread vs Focused Linear)
     ctx.textAlign = 'left';

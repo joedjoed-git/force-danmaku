@@ -12,7 +12,9 @@ export interface BalanceConfig {
   enemyBulletSpeedScale: number; // Global multiplier on enemy bullet speed (default 1.0)
   enemyBulletSizeScale: number; // Global multiplier on enemy bullet radius (default 1.0, rounded px)
   maxMultishot: number; // Max player projectile count (default 10)
-  eliteDropsShotItem: boolean; // Whether elite enemies drop +SHOT item
+  eliteDropsShotItem: boolean; // Whether elite enemies drop +SHOT / GEM item
+  shieldDurationSec: number; // Timed shield duration granted on Elite kill (default 8s)
+  gemBonusScore: number; // Score awarded by GEM pickup when at max shot (default 10000)
   bombPassiveRate: number; // Natural bomb recharge % per sec (default 1.2)
   bombGainNormal: number; // Bomb % gained on normal kill (default 5)
   bombGainElite: number; // Bomb % gained on elite kill (default 10)
@@ -35,6 +37,8 @@ export function createDefaultBalance(): BalanceConfig {
     enemyBulletSizeScale: 1.0,
     maxMultishot: 10,
     eliteDropsShotItem: true,
+    shieldDurationSec: 8.0,
+    gemBonusScore: 10000,
     bombPassiveRate: 1.2,
     bombGainNormal: 5,
     bombGainElite: 10,
