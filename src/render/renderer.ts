@@ -399,65 +399,90 @@ export class GameRenderer {
     ctx.translate(e.x, e.y);
 
     const flash = e.hitFlash > 0;
+    const fill = flash ? '#ffffff' : e.color;
+    const r = e.radius;
 
-    if (e.kind === 'drone') {
-      ctx.fillStyle = flash ? '#ffffff' : '#ec4899';
-      ctx.strokeStyle = '#fbcfe8';
-      ctx.lineWidth = 1.8;
+    if (e.shape === 'chevron') {
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(-16, 0);
-      ctx.lineTo(12, -12);
-      ctx.lineTo(6, 0);
-      ctx.lineTo(12, 12);
+      ctx.moveTo(-r, 0);
+      ctx.lineTo(r * 0.75, -r * 0.75);
+      ctx.lineTo(r * 0.35, 0);
+      ctx.lineTo(r * 0.75, r * 0.75);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-    } else if (e.kind === 'turret') {
+    } else if (e.shape === 'diamond') {
       ctx.rotate(e.age * 1.4);
-      ctx.fillStyle = flash ? '#ffffff' : '#f59e0b';
+      ctx.fillStyle = fill;
       ctx.strokeStyle = '#fef3c7';
       ctx.lineWidth = 2;
       ctx.beginPath();
       for (let i = 0; i < 4; i++) {
         const a = (i * Math.PI) / 2;
-        const r = 20;
         if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
         else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
       }
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-    } else if (e.kind === 'gunship') {
-      ctx.fillStyle = flash ? '#ffffff' : '#06b6d4';
-      ctx.strokeStyle = '#cffafe';
-      ctx.lineWidth = 2;
+    } else if (e.shape === 'triangle') {
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.moveTo(-28, 0);
-      ctx.lineTo(-6, -24);
-      ctx.lineTo(24, -14);
-      ctx.lineTo(16, 0);
-      ctx.lineTo(24, 14);
-      ctx.lineTo(-6, 24);
+      ctx.moveTo(-r * 1.1, 0);
+      ctx.lineTo(r * 0.9, -r * 0.85);
+      ctx.lineTo(r * 0.9, r * 0.85);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-    } else if (e.kind === 'cruiser') {
-      ctx.fillStyle = flash ? '#ffffff' : '#8b5cf6';
+    } else if (e.shape === 'hexagon') {
+      ctx.rotate(e.age * 0.8);
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (e.shape === 'gunship') {
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = '#cffafe';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-r, 0);
+      ctx.lineTo(-r * 0.2, -r * 0.85);
+      ctx.lineTo(r * 0.85, -r * 0.5);
+      ctx.lineTo(r * 0.55, 0);
+      ctx.lineTo(r * 0.85, r * 0.5);
+      ctx.lineTo(-r * 0.2, r * 0.85);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (e.shape === 'octastar') {
+      ctx.fillStyle = fill;
       ctx.strokeStyle = '#ede9fe';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
         const a = (i * Math.PI) / 4 + e.age * 0.5;
-        const r = i % 2 === 0 ? 38 : 26;
-        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        const rr = i % 2 === 0 ? r : r * 0.68;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
       }
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-    } else if (e.kind === 'boss') {
-      // Multi-layered geometric Boss: AEGIS-01
-      const outerColor = e.phase === 0 ? '#e11d48' : '#a855f7';
+    } else if (e.shape === 'boss_hex') {
+      const outerColor = e.phase === 0 ? e.color : '#a855f7';
       ctx.save();
       ctx.rotate(e.age * (e.phase === 0 ? 0.6 : -1.1));
       ctx.strokeStyle = flash ? '#ffffff' : outerColor;
@@ -465,44 +490,42 @@ export class GameRenderer {
       ctx.beginPath();
       for (let i = 0; i < 6; i++) {
         const a = (i * Math.PI) / 3;
-        const r = 64;
-        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        const rr = r * 1.14;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
       }
       ctx.closePath();
       ctx.stroke();
       ctx.restore();
 
-      // Main armored chassis
       ctx.fillStyle = flash ? '#ffffff' : '#1e293b';
       ctx.strokeStyle = flash ? '#ffffff' : outerColor;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(-54, 0);
-      ctx.lineTo(-16, -48);
-      ctx.lineTo(44, -34);
-      ctx.lineTo(30, 0);
-      ctx.lineTo(44, 34);
-      ctx.lineTo(-16, 48);
+      ctx.moveTo(-r * 0.96, 0);
+      ctx.lineTo(-r * 0.28, -r * 0.86);
+      ctx.lineTo(r * 0.78, -r * 0.6);
+      ctx.lineTo(r * 0.54, 0);
+      ctx.lineTo(r * 0.78, r * 0.6);
+      ctx.lineTo(-r * 0.28, r * 0.86);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Glowing reactor core
       ctx.fillStyle = flash ? '#ffffff' : outerColor;
       ctx.beginPath();
-      ctx.arc(-8, 0, 16 + Math.sin(e.age * 8) * 2, 0, Math.PI * 2);
+      ctx.arc(-r * 0.14, 0, r * 0.28 + Math.sin(e.age * 8) * 2, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(-8, 0, 7, 0, Math.PI * 2);
+      ctx.arc(-r * 0.14, 0, r * 0.12, 0, Math.PI * 2);
       ctx.fill();
     }
 
     ctx.restore();
 
-    // Small HP bar for mid-size enemies
-    if (e.kind === 'gunship' || e.kind === 'cruiser') {
+    // Small HP bar for elite enemies
+    if (e.role === 'elite') {
       const w = e.radius * 1.8;
       const ratio = Math.max(0, e.hp / e.maxHp);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
@@ -729,7 +752,7 @@ export class GameRenderer {
     }
 
     // Boss HP Bar at top center
-    const boss = state.enemies.find((e) => e.kind === 'boss');
+    const boss = state.enemies.find((e) => e.role === 'boss');
     if (boss) {
       const barW = 540;
       const barX = (GAME_WIDTH - barW) / 2;
@@ -739,7 +762,7 @@ export class GameRenderer {
       ctx.textAlign = 'center';
       ctx.font = '700 13px ui-monospace, SFMono-Regular, Consolas, monospace';
       ctx.fillStyle = '#fda4af';
-      ctx.fillText(`AEGIS-01  //  PHASE ${boss.phase + 1}/${boss.maxPhases}`, GAME_WIDTH / 2, barY - 6);
+      ctx.fillText(`${boss.name.toUpperCase()}  //  PHASE ${boss.phase + 1}/${boss.maxPhases}`, GAME_WIDTH / 2, barY - 6);
 
       ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
       ctx.fillRect(barX, barY, barW, 12);

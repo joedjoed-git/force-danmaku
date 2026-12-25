@@ -1,5 +1,5 @@
 import { COLORS } from './constants';
-import { BulletShape, EnemyKind } from './types';
+import { BulletShape } from './types';
 
 export interface PathKeyframe {
   frame: number; // Relative frame since this bullet spawned (0 = spawn, last = despawn)
@@ -31,17 +31,30 @@ export interface EnemyPattern {
   tracks: BulletTrack[];
 }
 
-export type MonsterPatternBank = Record<EnemyKind, EnemyPattern[]>;
-
-export const ALL_ENEMY_KINDS: { kind: EnemyKind; label: string }[] = [
-  { kind: 'drone', label: 'Drone (드론)' },
-  { kind: 'turret', label: 'Turret (터렛)' },
-  { kind: 'gunship', label: 'Gunship (건쉽)' },
-  { kind: 'cruiser', label: 'Cruiser (순양함)' },
-  { kind: 'boss', label: 'Boss (AEGIS-01)' },
-];
+export type MonsterPatternBank = Record<string, EnemyPattern[]>;
 
 const STORAGE_KEY = 'force_danmaku_pattern_bank_v1';
+
+export function makeDefaultSlotsForMonster(
+  slot1Tracks: BulletTrack[] = [],
+  slot2Tracks: BulletTrack[] = [],
+  slot3Tracks: BulletTrack[] = [],
+  slot4Tracks: BulletTrack[] = [],
+): EnemyPattern[] {
+  return [
+    { slot: 1, name: '패턴 1', loopFrames: 120, enabled: slot1Tracks.length > 0, tracks: slot1Tracks },
+    { slot: 2, name: '패턴 2', loopFrames: 140, enabled: slot2Tracks.length > 0, tracks: slot2Tracks },
+    { slot: 3, name: '패턴 3', loopFrames: 150, enabled: slot3Tracks.length > 0, tracks: slot3Tracks },
+    { slot: 4, name: '패턴 4', loopFrames: 180, enabled: slot4Tracks.length > 0, tracks: slot4Tracks },
+  ];
+}
+
+export function ensureMonsterPatterns(bank: MonsterPatternBank, monsterId: string): EnemyPattern[] {
+  if (!bank[monsterId] || bank[monsterId].length === 0) {
+    bank[monsterId] = makeDefaultSlotsForMonster([createPresetTrack('straight')]);
+  }
+  return bank[monsterId];
+}
 
 export function makeTrackId(): string {
   return `trk_${Math.random().toString(36).slice(2, 9)}`;
@@ -226,24 +239,10 @@ export function createPresetTrack(
   }
 }
 
-function makeEmptySlots(
-  slot1Tracks: BulletTrack[],
-  slot2Tracks: BulletTrack[] = [],
-  slot3Tracks: BulletTrack[] = [],
-  slot4Tracks: BulletTrack[] = [],
-): EnemyPattern[] {
-  return [
-    { slot: 1, name: '패턴 1', loopFrames: 120, enabled: slot1Tracks.length > 0, tracks: slot1Tracks },
-    { slot: 2, name: '패턴 2', loopFrames: 140, enabled: slot2Tracks.length > 0, tracks: slot2Tracks },
-    { slot: 3, name: '패턴 3', loopFrames: 150, enabled: slot3Tracks.length > 0, tracks: slot3Tracks },
-    { slot: 4, name: '패턴 4', loopFrames: 180, enabled: slot4Tracks.length > 0, tracks: slot4Tracks },
-  ];
-}
-
 export function createDefaultPatternBank(): MonsterPatternBank {
   return {
-    drone: makeEmptySlots([createPresetTrack('straight')]),
-    turret: makeEmptySlots([
+    drone: makeDefaultSlotsForMonster([createPresetTrack('straight')]),
+    turret: makeDefaultSlotsForMonster([
       {
         ...createPresetTrack('fan'),
         name: '3-Way 조준탄',
@@ -252,9 +251,9 @@ export function createDefaultPatternBank(): MonsterPatternBank {
         repeatCount: 1,
       },
     ]),
-    gunship: makeEmptySlots([createPresetTrack('fan')], [createPresetTrack('ring')]),
-    cruiser: makeEmptySlots([createPresetTrack('spiral')], [createPresetTrack('wave')]),
-    boss: makeEmptySlots(
+    gunship: makeDefaultSlotsForMonster([createPresetTrack('fan')], [createPresetTrack('ring')]),
+    cruiser: makeDefaultSlotsForMonster([createPresetTrack('spiral')], [createPresetTrack('wave')]),
+    boss: makeDefaultSlotsForMonster(
       [createPresetTrack('spiral'), { ...createPresetTrack('fan'), spawnFrame: 45, repeatCount: 1 }],
       [createPresetTrack('ring'), createPresetTrack('boomerang')],
       [createPresetTrack('wave')],
@@ -267,16 +266,9 @@ export function loadPatternBank(): MonsterPatternBank {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createDefaultPatternBank();
-    const parsed = JSON.parse(raw) as Partial<MonsterPatternBank>;
+    const parsed = JSON.parse(raw) as MonsterPatternBank;
     const defaults = createDefaultPatternBank();
-    const result: MonsterPatternBank = {
-      drone: parsed.drone ?? defaults.drone,
-      turret: parsed.turret ?? defaults.turret,
-      gunship: parsed.gunship ?? defaults.gunship,
-      cruiser: parsed.cruiser ?? defaults.cruiser,
-      boss: parsed.boss ?? defaults.boss,
-    };
-    return result;
+    return { ...defaults, ...parsed };
   } catch {
     return createDefaultPatternBank();
   }

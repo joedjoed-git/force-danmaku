@@ -1,18 +1,30 @@
 import { COLORS } from '../game/constants';
 import {
-  ALL_ENEMY_KINDS,
+  cloneMonsters,
+  createDefaultMonsters,
+  makeCustomMonsterId,
+  MONSTER_MOVE_STYLES,
+  MONSTER_SHAPES,
+  MonsterDef,
+  MonsterMoveStyle,
+  MonsterRole,
+  MonsterShape,
+  saveMonsters,
+} from '../game/monsterData';
+import {
   BulletTrack,
   clonePatternBank,
   createDefaultPatternBank,
   createPresetTrack,
   EnemyPattern,
+  ensureMonsterPatterns,
   evaluatePathAtFrame,
   makeTrackId,
   MonsterPatternBank,
   PathKeyframe,
   savePatternBank,
 } from '../game/patternData';
-import { BulletShape, EnemyKind } from '../game/types';
+import { BulletShape } from '../game/types';
 
 const PREVIEW_W = 960;
 const PREVIEW_H = 540;
@@ -27,15 +39,18 @@ const BULLET_COLORS = [
   COLORS.enemyBulletViolet,
 ];
 
+const MONSTER_COLORS = ['#ec4899', '#f59e0b', '#06b6d4', '#8b5cf6', '#e11d48', '#10b981', '#3b82f6'];
+
 export class PatternEditor {
   private root: HTMLElement;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
+  private monsters: MonsterDef[];
   private bank: MonsterPatternBank;
-  private onApply: (bank: MonsterPatternBank) => void;
+  private onApply: (monsters: MonsterDef[], bank: MonsterPatternBank) => void;
   private onClose: () => void;
 
-  private activeKind: EnemyKind = 'boss';
+  private activeMonsterId = 'boss';
   private activeSlot = 1; // 1..4
   private selectedTrackId: string | null = null;
 
@@ -57,11 +72,13 @@ export class PatternEditor {
 
   constructor(
     root: HTMLElement,
+    initialMonsters: MonsterDef[],
     initialBank: MonsterPatternBank,
-    onApply: (bank: MonsterPatternBank) => void,
+    onApply: (monsters: MonsterDef[], bank: MonsterPatternBank) => void,
     onClose: () => void,
   ) {
     this.root = root;
+    this.monsters = cloneMonsters(initialMonsters);
     this.bank = clonePatternBank(initialBank);
     this.onApply = onApply;
     this.onClose = onClose;
@@ -77,8 +94,12 @@ export class PatternEditor {
     this.renderSidebarUI();
   }
 
-  public open(bank: MonsterPatternBank): void {
+  public open(monsters: MonsterDef[], bank: MonsterPatternBank): void {
+    this.monsters = cloneMonsters(monsters);
     this.bank = clonePatternBank(bank);
+    if (!this.monsters.some((m) => m.id === this.activeMonsterId)) {
+      this.activeMonsterId = this.monsters[0]?.id ?? 'boss';
+    }
     this.root.classList.remove('hidden');
     this.selectFirstTrack();
     this.renderSidebarUI();
@@ -94,8 +115,12 @@ export class PatternEditor {
     this.onClose();
   }
 
+  private getCurrentMonster(): MonsterDef {
+    return this.monsters.find((m) => m.id === this.activeMonsterId) ?? this.monsters[0];
+  }
+
   private getCurrentPattern(): EnemyPattern {
-    const list = this.bank[this.activeKind];
+    const list = ensureMonsterPatterns(this.bank, this.activeMonsterId);
     return list.find((p) => p.slot === this.activeSlot) ?? list[0];
   }
 
@@ -114,14 +139,14 @@ export class PatternEditor {
     this.root.innerHTML = `
       <div class="pe-topbar">
         <div class="pe-top-group">
-          <button id="pe-btn-back" class="pe-btn pe-btn-primary" type="button">◀ 게임으로</button>
-          <span class="pe-title">PATTERN EDITOR (60fps)</span>
+          <button id="pe-btn-back" class="pe-btn pe-btn-primary" type="button">◀ 타이틀로</button>
+          <span class="pe-title">MONSTER &amp; PATTERN EDITOR</span>
         </div>
         <div class="pe-top-group">
           <label class="pe-label">몬스터</label>
-          <select id="pe-monster-select" class="pe-select">
-            ${ALL_ENEMY_KINDS.map((m) => `<option value="${m.kind}">${m.label}</option>`).join('')}
-          </select>
+          <select id="pe-monster-select" class="pe-select"></select>
+          <button id="pe-btn-new-monster" class="pe-btn pe-btn-sm pe-btn-accent" type="button">+ 몬스터 추가</button>
+          <button id="pe-btn-del-monster" class="pe-btn pe-btn-sm" type="button" title="현재 몬스터 삭제">삭제</button>
           <div id="pe-slot-tabs" class="pe-slot-tabs"></div>
         </div>
         <div class="pe-top-group">
@@ -129,16 +154,66 @@ export class PatternEditor {
           <button id="pe-btn-export" class="pe-btn" type="button">JSON 내보내기</button>
           <button id="pe-btn-import" class="pe-btn" type="button">JSON 불러오기</button>
           <input id="pe-file-import" type="file" accept=".json" style="display:none" />
-          <button id="pe-btn-save" class="pe-btn pe-btn-accent" type="button">저장 & 게임 적용</button>
+          <button id="pe-btn-save" class="pe-btn pe-btn-accent" type="button">저장 &amp; 게임 적용</button>
         </div>
       </div>
 
       <div class="pe-body">
         <aside class="pe-left">
           <div class="pe-section">
+            <div class="pe-section-head"><span>몬스터 유형 스펙</span></div>
+            <div class="pe-row">
+              <label class="pe-label">이름</label>
+              <input id="pe-mob-name" class="pe-text" type="text" />
+            </div>
+            <div class="pe-grid2">
+              <label class="pe-field">
+                <span>역할</span>
+                <select id="pe-mob-role" class="pe-select">
+                  <option value="normal">일반 (Normal)</option>
+                  <option value="elite">정예 (Elite)</option>
+                  <option value="boss">보스 (Boss)</option>
+                </select>
+              </label>
+              <label class="pe-field">
+                <span>외형</span>
+                <select id="pe-mob-shape" class="pe-select">
+                  ${MONSTER_SHAPES.map((s) => `<option value="${s.value}">${s.label}</option>`).join('')}
+                </select>
+              </label>
+              <label class="pe-field">
+                <span>기본 HP</span>
+                <input id="pe-mob-hp" class="pe-num" type="number" min="1" max="50000" step="10" />
+              </label>
+              <label class="pe-field">
+                <span>크기(px)</span>
+                <input id="pe-mob-radius" class="pe-num" type="number" min="10" max="90" />
+              </label>
+              <label class="pe-field">
+                <span>이동 속도</span>
+                <input id="pe-mob-speed" class="pe-num" type="number" min="20" max="600" step="10" />
+              </label>
+              <label class="pe-field">
+                <span>보스 페이즈</span>
+                <input id="pe-mob-phases" class="pe-num" type="number" min="1" max="5" />
+              </label>
+            </div>
+            <label class="pe-field">
+              <span>이동 AI</span>
+              <select id="pe-mob-move" class="pe-select">
+                ${MONSTER_MOVE_STYLES.map((m) => `<option value="${m.value}">${m.label}</option>`).join('')}
+              </select>
+            </label>
+            <div class="pe-row">
+              <label class="pe-label">색상</label>
+              <div id="pe-mob-colors" class="pe-colors"></div>
+            </div>
+          </div>
+
+          <div class="pe-section">
             <div class="pe-section-head">
               <span>패턴 설정</span>
-              <label class="pe-check"><input id="pe-pat-enabled" type="checkbox" /> 게임 활성화</label>
+              <label class="pe-check"><input id="pe-pat-enabled" type="checkbox" /> 활성화</label>
             </div>
             <div class="pe-row">
               <label class="pe-label">루프 프레임</label>
@@ -214,20 +289,24 @@ export class PatternEditor {
     });
 
     q<HTMLButtonElement>('#pe-btn-reset').addEventListener('click', () => {
-      if (confirm('모든 몬스터의 패턴을 기본값으로 초기화할까요?')) {
+      if (confirm('모든 몬스터와 패턴을 기본값으로 초기화할까요?')) {
+        this.monsters = createDefaultMonsters();
         this.bank = createDefaultPatternBank();
+        this.activeMonsterId = this.monsters[0].id;
+        this.activeSlot = 1;
         this.selectFirstTrack();
         this.renderSidebarUI();
       }
     });
 
     q<HTMLButtonElement>('#pe-btn-export').addEventListener('click', () => {
-      const json = JSON.stringify(this.bank, null, 2);
+      const payload = { monsters: this.monsters, patterns: this.bank };
+      const json = JSON.stringify(payload, null, 2);
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'force-danmaku-patterns.json';
+      a.download = 'force-danmaku-monsters-patterns.json';
       a.click();
       URL.revokeObjectURL(url);
     });
@@ -240,15 +319,23 @@ export class PatternEditor {
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const parsed = JSON.parse(String(reader.result)) as MonsterPatternBank;
-          if (parsed && parsed.boss && parsed.drone) {
+          const parsed = JSON.parse(String(reader.result)) as {
+            monsters?: MonsterDef[];
+            patterns?: MonsterPatternBank;
+          } & MonsterPatternBank;
+          if (parsed.monsters && parsed.patterns) {
+            this.monsters = parsed.monsters;
+            this.bank = parsed.patterns;
+          } else if (parsed.boss && parsed.drone) {
             this.bank = parsed;
-            this.selectFirstTrack();
-            this.renderSidebarUI();
-            this.saveAndApply();
           } else {
-            alert('올바른 패턴 JSON 형식이 아닙니다.');
+            alert('올바른 JSON 형식이 아닙니다.');
+            return;
           }
+          this.activeMonsterId = this.monsters[0]?.id ?? 'boss';
+          this.selectFirstTrack();
+          this.renderSidebarUI();
+          this.saveAndApply();
         } catch {
           alert('JSON 파일을 읽는 데 실패했습니다.');
         }
@@ -258,13 +345,78 @@ export class PatternEditor {
     });
 
     const monsterSelect = q<HTMLSelectElement>('#pe-monster-select');
-    monsterSelect.value = this.activeKind;
     monsterSelect.addEventListener('change', () => {
-      this.activeKind = monsterSelect.value as EnemyKind;
+      this.activeMonsterId = monsterSelect.value;
       this.activeSlot = 1;
       this.currentFrame = 0;
       this.selectFirstTrack();
       this.renderSidebarUI();
+    });
+
+    q<HTMLButtonElement>('#pe-btn-new-monster').addEventListener('click', () => {
+      const id = makeCustomMonsterId();
+      const idx = this.monsters.length + 1;
+      const newMob: MonsterDef = {
+        id,
+        name: `신규 몬스터 ${idx}`,
+        role: 'normal',
+        shape: 'triangle',
+        color: MONSTER_COLORS[idx % MONSTER_COLORS.length],
+        radius: 22,
+        hp: 90,
+        score: 900,
+        moveStyle: 'sine',
+        speed: 180,
+        bossPhases: 1,
+      };
+      this.monsters.push(newMob);
+      ensureMonsterPatterns(this.bank, id);
+      this.activeMonsterId = id;
+      this.activeSlot = 1;
+      this.selectFirstTrack();
+      this.renderSidebarUI();
+    });
+
+    q<HTMLButtonElement>('#pe-btn-del-monster').addEventListener('click', () => {
+      if (this.monsters.length <= 1) {
+        alert('최소 1개 이상의 몬스터 유형이 필요합니다.');
+        return;
+      }
+      const cur = this.getCurrentMonster();
+      if (!confirm(`"${cur.name}" 몬스터 유형을 삭제할까요?`)) return;
+      this.monsters = this.monsters.filter((m) => m.id !== cur.id);
+      delete this.bank[cur.id];
+      this.activeMonsterId = this.monsters[0].id;
+      this.activeSlot = 1;
+      this.selectFirstTrack();
+      this.renderSidebarUI();
+    });
+
+    // Monster spec bindings
+    q<HTMLInputElement>('#pe-mob-name').addEventListener('input', (e) => {
+      this.getCurrentMonster().name = (e.target as HTMLInputElement).value;
+      this.renderMonsterDropdown();
+    });
+    q<HTMLSelectElement>('#pe-mob-role').addEventListener('change', (e) => {
+      this.getCurrentMonster().role = (e.target as HTMLSelectElement).value as MonsterRole;
+    });
+    q<HTMLSelectElement>('#pe-mob-shape').addEventListener('change', (e) => {
+      this.getCurrentMonster().shape = (e.target as HTMLSelectElement).value as MonsterShape;
+    });
+    q<HTMLSelectElement>('#pe-mob-move').addEventListener('change', (e) => {
+      this.getCurrentMonster().moveStyle = (e.target as HTMLSelectElement).value as MonsterMoveStyle;
+    });
+    q<HTMLInputElement>('#pe-mob-hp').addEventListener('change', (e) => {
+      this.getCurrentMonster().hp = Math.max(1, Math.round(Number((e.target as HTMLInputElement).value) || 50));
+    });
+    q<HTMLInputElement>('#pe-mob-radius').addEventListener('change', (e) => {
+      this.getCurrentMonster().radius = Math.max(10, Math.min(90, Math.round(Number((e.target as HTMLInputElement).value) || 20)));
+    });
+    q<HTMLInputElement>('#pe-mob-speed').addEventListener('change', (e) => {
+      this.getCurrentMonster().speed = Math.max(20, Math.min(600, Math.round(Number((e.target as HTMLInputElement).value) || 140)));
+    });
+    q<HTMLInputElement>('#pe-mob-phases').addEventListener('change', (e) => {
+      this.getCurrentMonster().bossPhases = Math.max(1, Math.min(5, Math.round(Number((e.target as HTMLInputElement).value) || 1)));
     });
 
     q<HTMLInputElement>('#pe-pat-enabled').addEventListener('change', (e) => {
@@ -349,7 +501,6 @@ export class PatternEditor {
       this.syncTimelineReadout();
     });
 
-    // Canvas mouse interactions (plot / drag / delete keyframes & drag test player)
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.canvas.addEventListener('mousedown', (e) => this.onCanvasMouseDown(e));
     window.addEventListener('mousemove', (e) => this.onCanvasMouseMove(e));
@@ -369,7 +520,6 @@ export class PatternEditor {
   private onCanvasMouseDown(e: MouseEvent): void {
     const pos = this.toPreviewCoords(e);
 
-    // 1) Hit-test draggable test player
     if (e.button === 0 && Math.hypot(pos.x - this.testPlayerX, pos.y - this.testPlayerY) <= 20) {
       this.draggingTarget = { type: 'player' };
       return;
@@ -378,14 +528,12 @@ export class PatternEditor {
     const track = this.getSelectedTrack();
     if (!track) return;
 
-    // 2) Hit-test existing keyframes of selected track
     for (let i = track.keyframes.length - 1; i >= 0; i--) {
       const kf = track.keyframes[i];
       const kx = ENEMY_X + kf.dx;
       const ky = ENEMY_Y + kf.dy;
       if (Math.hypot(pos.x - kx, pos.y - ky) <= 13) {
         if (e.button === 2) {
-          // Right-click deletes waypoint (keep at least 1)
           if (track.keyframes.length > 1) {
             track.keyframes.splice(i, 1);
             this.renderInspector();
@@ -399,7 +547,6 @@ export class PatternEditor {
       }
     }
 
-    // 3) Left-click empty canvas: plot new path waypoint (+30F after last keyframe)
     if (e.button === 0) {
       const last = track.keyframes[track.keyframes.length - 1];
       const nextFrame = last ? last.frame + 30 : 0;
@@ -434,8 +581,9 @@ export class PatternEditor {
   }
 
   private saveAndApply(): void {
+    saveMonsters(this.monsters);
     savePatternBank(this.bank);
-    this.onApply(clonePatternBank(this.bank));
+    this.onApply(cloneMonsters(this.monsters), clonePatternBank(this.bank));
   }
 
   private getTimelineMaxFrame(): number {
@@ -468,11 +616,44 @@ export class PatternEditor {
     }
   }
 
-  private renderSidebarUI(): void {
-    const pat = this.getCurrentPattern();
-    const monsterSelect = this.root.querySelector('#pe-monster-select') as HTMLSelectElement;
-    if (monsterSelect) monsterSelect.value = this.activeKind;
+  private renderMonsterDropdown(): void {
+    const select = this.root.querySelector('#pe-monster-select') as HTMLSelectElement | null;
+    if (!select) return;
+    select.innerHTML = this.monsters
+      .map((m) => `<option value="${m.id}" ${m.id === this.activeMonsterId ? 'selected' : ''}>${m.name}</option>`)
+      .join('');
+  }
 
+  private renderMonsterSpecPanel(): void {
+    const mob = this.getCurrentMonster();
+    const q = <T extends HTMLElement>(sel: string) => this.root.querySelector(sel) as T;
+    q<HTMLInputElement>('#pe-mob-name').value = mob.name;
+    q<HTMLSelectElement>('#pe-mob-role').value = mob.role;
+    q<HTMLSelectElement>('#pe-mob-shape').value = mob.shape;
+    q<HTMLSelectElement>('#pe-mob-move').value = mob.moveStyle;
+    q<HTMLInputElement>('#pe-mob-hp').value = String(mob.hp);
+    q<HTMLInputElement>('#pe-mob-radius').value = String(mob.radius);
+    q<HTMLInputElement>('#pe-mob-speed').value = String(mob.speed);
+    q<HTMLInputElement>('#pe-mob-phases').value = String(mob.bossPhases);
+
+    const colorsWrap = q<HTMLElement>('#pe-mob-colors');
+    colorsWrap.innerHTML = MONSTER_COLORS.map(
+      (c) =>
+        `<button class="pe-color-btn ${mob.color === c ? 'active' : ''}" data-mcolor="${c}" style="background:${c}" type="button"></button>`,
+    ).join('');
+    colorsWrap.querySelectorAll<HTMLButtonElement>('[data-mcolor]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        mob.color = btn.dataset.mcolor ?? mob.color;
+        this.renderMonsterSpecPanel();
+      });
+    });
+  }
+
+  private renderSidebarUI(): void {
+    this.renderMonsterDropdown();
+    this.renderMonsterSpecPanel();
+
+    const pat = this.getCurrentPattern();
     const enabledCb = this.root.querySelector('#pe-pat-enabled') as HTMLInputElement;
     if (enabledCb) enabledCb.checked = pat.enabled;
 
@@ -488,7 +669,7 @@ export class PatternEditor {
   private renderSlotTabs(): void {
     const container = this.root.querySelector('#pe-slot-tabs');
     if (!container) return;
-    const patterns = this.bank[this.activeKind];
+    const patterns = ensureMonsterPatterns(this.bank, this.activeMonsterId);
     container.innerHTML = patterns
       .map((p) => {
         const active = p.slot === this.activeSlot ? 'active' : '';
@@ -631,7 +812,7 @@ export class PatternEditor {
 
       <div class="pe-section pe-kf-section">
         <div class="pe-section-head">
-          <span>프레임 경로 & 소멸 지점</span>
+          <span>프레임 경로 &amp; 소멸 지점</span>
           <button id="pe-btn-add-kf" class="pe-btn pe-btn-sm pe-btn-accent" type="button">+ 지점</button>
         </div>
         <table class="pe-kf-table">
@@ -760,7 +941,6 @@ export class PatternEditor {
     ctx.fillStyle = '#05070e';
     ctx.fillRect(0, 0, PREVIEW_W, PREVIEW_H);
 
-    // Coordinate grid centered on enemy origin
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -774,7 +954,6 @@ export class PatternEditor {
     }
     ctx.stroke();
 
-    // Main axes through enemy origin
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
     ctx.beginPath();
     ctx.moveTo(0, ENEMY_Y);
@@ -783,7 +962,6 @@ export class PatternEditor {
     ctx.lineTo(ENEMY_X, PREVIEW_H);
     ctx.stroke();
 
-    // Distance rings from enemy
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
     for (const r of [100, 200, 300, 400]) {
       ctx.beginPath();
@@ -791,7 +969,7 @@ export class PatternEditor {
       ctx.stroke();
     }
 
-    // Draw test player marker
+    // Test player
     ctx.save();
     ctx.translate(this.testPlayerX, this.testPlayerY);
     ctx.fillStyle = COLORS.playerHull;
@@ -811,10 +989,8 @@ export class PatternEditor {
     ctx.fillText('TEST PLAYER', 0, -16);
     ctx.restore();
 
-    // Draw selected monster silhouette at origin
-    this.drawMonsterOrigin(ctx);
+    this.drawMonsterOrigin(ctx, this.getCurrentMonster());
 
-    // Draw editable path curve & waypoints for the selected track
     const selTrack = this.getSelectedTrack();
     if (selTrack && selTrack.keyframes.length > 0) {
       ctx.save();
@@ -851,7 +1027,6 @@ export class PatternEditor {
       ctx.restore();
     }
 
-    // Simulate and draw live bullets for ALL tracks in the current pattern at `currentFrame`
     const pat = this.getCurrentPattern();
     const fNow = Math.floor(this.currentFrame);
 
@@ -894,72 +1069,90 @@ export class PatternEditor {
     }
   }
 
-  private drawMonsterOrigin(ctx: CanvasRenderingContext2D): void {
+  private drawMonsterOrigin(ctx: CanvasRenderingContext2D, mob: MonsterDef): void {
     ctx.save();
     ctx.translate(ENEMY_X, ENEMY_Y);
-    if (this.activeKind === 'drone') {
-      ctx.fillStyle = '#ec4899';
+    const r = Math.min(44, mob.radius);
+    ctx.fillStyle = mob.color;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+
+    if (mob.shape === 'chevron') {
       ctx.beginPath();
-      ctx.moveTo(-16, 0);
-      ctx.lineTo(12, -12);
-      ctx.lineTo(6, 0);
-      ctx.lineTo(12, 12);
+      ctx.moveTo(-r, 0);
+      ctx.lineTo(r * 0.75, -r * 0.75);
+      ctx.lineTo(r * 0.35, 0);
+      ctx.lineTo(r * 0.75, r * 0.75);
       ctx.closePath();
       ctx.fill();
-    } else if (this.activeKind === 'turret') {
-      ctx.fillStyle = '#f59e0b';
+    } else if (mob.shape === 'diamond') {
       ctx.beginPath();
-      ctx.moveTo(0, -20);
-      ctx.lineTo(20, 0);
-      ctx.lineTo(0, 20);
-      ctx.lineTo(-20, 0);
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r, 0);
+      ctx.lineTo(0, r);
+      ctx.lineTo(-r, 0);
       ctx.closePath();
       ctx.fill();
-    } else if (this.activeKind === 'gunship') {
-      ctx.fillStyle = '#06b6d4';
+    } else if (mob.shape === 'triangle') {
       ctx.beginPath();
-      ctx.moveTo(-26, 0);
-      ctx.lineTo(-4, -22);
-      ctx.lineTo(22, -12);
-      ctx.lineTo(14, 0);
-      ctx.lineTo(22, 12);
-      ctx.lineTo(-4, 22);
+      ctx.moveTo(-r, 0);
+      ctx.lineTo(r * 0.9, -r * 0.85);
+      ctx.lineTo(r * 0.9, r * 0.85);
       ctx.closePath();
       ctx.fill();
-    } else if (this.activeKind === 'cruiser') {
-      ctx.fillStyle = '#8b5cf6';
+    } else if (mob.shape === 'hexagon') {
       ctx.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const a = (i * Math.PI) / 4;
-        const r = i % 2 === 0 ? 34 : 22;
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
         if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
         else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
       }
       ctx.closePath();
       ctx.fill();
+    } else if (mob.shape === 'gunship') {
+      ctx.beginPath();
+      ctx.moveTo(-r, 0);
+      ctx.lineTo(-r * 0.2, -r * 0.85);
+      ctx.lineTo(r * 0.85, -r * 0.5);
+      ctx.lineTo(r * 0.55, 0);
+      ctx.lineTo(r * 0.85, r * 0.5);
+      ctx.lineTo(-r * 0.2, r * 0.85);
+      ctx.closePath();
+      ctx.fill();
+    } else if (mob.shape === 'octastar') {
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const rr = i % 2 === 0 ? r : r * 0.65;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
     } else {
       ctx.fillStyle = '#1e293b';
-      ctx.strokeStyle = '#e11d48';
+      ctx.strokeStyle = mob.color;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(-46, 0);
-      ctx.lineTo(-14, -40);
-      ctx.lineTo(36, -28);
-      ctx.lineTo(24, 0);
-      ctx.lineTo(36, 28);
-      ctx.lineTo(-14, 40);
+      ctx.moveTo(-r, 0);
+      ctx.lineTo(-r * 0.3, -r * 0.86);
+      ctx.lineTo(r * 0.8, -r * 0.6);
+      ctx.lineTo(r * 0.55, 0);
+      ctx.lineTo(r * 0.8, r * 0.6);
+      ctx.lineTo(-r * 0.3, r * 0.86);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#e11d48';
+      ctx.fillStyle = mob.color;
       ctx.beginPath();
-      ctx.arc(-6, 0, 12, 0, Math.PI * 2);
+      ctx.arc(-r * 0.12, 0, r * 0.28, 0, Math.PI * 2);
       ctx.fill();
     }
+
     ctx.font = '700 10px ui-monospace, monospace';
     ctx.fillStyle = '#94a3b8';
     ctx.textAlign = 'center';
-    ctx.fillText(`${this.activeKind.toUpperCase()} (0,0)`, 0, 52);
+    ctx.fillText(`${mob.name} (0,0)`, 0, r + 16);
     ctx.restore();
   }
 

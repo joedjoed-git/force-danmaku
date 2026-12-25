@@ -25,7 +25,8 @@
             <div class="fe-menu">
               <button id="btn-title-start" class="fe-btn fe-btn-primary" type="button">게임 시작</button>
               <button id="btn-title-stage" class="fe-btn" type="button">스테이지 선택</button>
-              <button id="btn-title-editor" class="fe-btn" type="button">패턴 에디터</button>
+              <button id="btn-title-level-editor" class="fe-btn" type="button">레벨 디자인 툴</button>
+              <button id="btn-title-editor" class="fe-btn" type="button">몬스터 &amp; 패턴 에디터</button>
               <button id="btn-title-options" class="fe-btn" type="button">옵션</button>
             </div>
           </div>
@@ -36,28 +37,7 @@
           <div class="fe-card fe-stage-card">
             <h2 class="fe-heading">스테이지 선택</h2>
             <p class="fe-sub">도전할 스테이지를 선택하세요</p>
-            <div class="fe-stage-grid">
-              <button class="fe-stage-btn" data-stage="1" type="button">
-                <span class="fe-st-num">STAGE 1</span>
-                <span class="fe-st-desc">표준 난이도 · HP 1.0x</span>
-              </button>
-              <button class="fe-stage-btn" data-stage="2" type="button">
-                <span class="fe-st-num">STAGE 2</span>
-                <span class="fe-st-desc">강화 웨이브 · HP 1.45x</span>
-              </button>
-              <button class="fe-stage-btn" data-stage="3" type="button">
-                <span class="fe-st-num">STAGE 3</span>
-                <span class="fe-st-desc">고밀도 교전 · HP 1.9x</span>
-              </button>
-              <button class="fe-stage-btn" data-stage="4" type="button">
-                <span class="fe-st-num">STAGE 4</span>
-                <span class="fe-st-desc">엘리트 편대 · HP 2.35x</span>
-              </button>
-              <button class="fe-stage-btn" data-stage="5" type="button">
-                <span class="fe-st-num">STAGE 5</span>
-                <span class="fe-st-desc">익스트림 · HP 2.8x</span>
-              </button>
-            </div>
+            <div id="fe-stage-grid" class="fe-stage-grid"></div>
             <button id="btn-stage-back" class="fe-btn fe-btn-ghost" type="button">← 뒤로</button>
           </div>
         </div>
@@ -133,6 +113,7 @@
     </div>
 
     <div id="pattern-editor" class="pattern-editor hidden"></div>
+    <div id="level-editor" class="pattern-editor hidden"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -137,11 +137,18 @@ export interface EnemyBullet {
   pathMotion?: BulletPathMotion;
 }
 
-export type EnemyKind = 'drone' | 'turret' | 'gunship' | 'cruiser' | 'boss';
+export type EnemyKind = string;
 
 export interface Enemy {
   id: number;
-  kind: EnemyKind;
+  kind: EnemyKind; // MonsterDef.id
+  name: string;
+  role: 'normal' | 'elite' | 'boss';
+  shape: 'chevron' | 'diamond' | 'gunship' | 'octastar' | 'boss_hex' | 'triangle' | 'hexagon';
+  color: string;
+  moveStyle: 'straight' | 'sine' | 'hover_sine' | 'cruiser_weave' | 'boss_oscillate';
+  speed: number;
+  forcedPatternSlot: number; // 0 = cycle enabled patterns, 1..4 = specific slot
   x: number;
   y: number;
   vx: number;

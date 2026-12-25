@@ -688,7 +688,8 @@ body.touch-mode #game-canvas {
   gap: 6px;
 }
 
-#editor-canvas {
+#editor-canvas,
+#le-canvas {
   width: min(100%, calc((100vh - 135px) * 16 / 9));
   aspect-ratio: 16 / 9;
   border: 1px solid #1e293b;

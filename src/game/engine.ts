@@ -1,13 +1,14 @@
 import { SoundEngine } from './audio';
 import { COLORS, FORCE_CONFIG, GAME_HEIGHT, GAME_WIDTH, getUpgradeCardRects, PLAYER_CONFIG } from './constants';
+import { loadMonsters, MonsterDef } from './monsterData';
 import {
   BulletTrack,
   evaluatePathAtFrame,
   loadPatternBank,
   MonsterPatternBank,
 } from './patternData';
-import { fireAimedFan, fireCrossSpiral, fireRing } from './patterns';
-import { createEnemy, STAGE_EVENTS } from './stage';
+import { fireAimedFan, fireCrossSpiral } from './patterns';
+import { createEnemyFromDef, loadStages, StageDef } from './stage';
 import { Enemy, GameSettings, GameState, InputState, Star, UpgradeId, UpgradeOption } from './types';
 
 function createStars(): Star[] {
@@ -97,17 +98,40 @@ export function createInitialState(highScore = 0, muted = false): GameState {
 export class GameEngine {
   public state: GameState;
   public sound: SoundEngine;
+  public monsters: MonsterDef[];
+  public stages: StageDef[];
   public patternBank: MonsterPatternBank;
   public settings: GameSettings;
   private startStageNumber = 1;
 
   constructor() {
     this.sound = new SoundEngine();
+    this.monsters = loadMonsters();
+    this.stages = loadStages();
     this.patternBank = loadPatternBank();
     this.settings = this.loadSettings();
     this.sound.muted = this.settings.muted;
     this.sound.volume = this.settings.volume / 100;
     this.state = createInitialState(0, this.settings.muted);
+  }
+
+  public setMonsters(monsters: MonsterDef[]): void {
+    this.monsters = monsters;
+  }
+
+  public setStages(stages: StageDef[]): void {
+    this.stages = stages;
+  }
+
+  public getMonsterDef(id: string): MonsterDef {
+    return this.monsters.find((m) => m.id === id) ?? this.monsters[0];
+  }
+
+  public getStageDef(stageNumber: number): StageDef {
+    return (
+      this.stages.find((st) => st.stageNumber === stageNumber) ??
+      this.stages[this.stages.length - 1]
+    );
   }
 
   private loadSettings(): GameSettings {
@@ -271,35 +295,33 @@ export class GameEngine {
 
   private processStageTimeline(): void {
     const s = this.state;
-    while (
-      s.stageEventIndex < STAGE_EVENTS.length &&
-      s.stageTime >= STAGE_EVENTS[s.stageEventIndex].time
-    ) {
-      const ev = STAGE_EVENTS[s.stageEventIndex];
+    const stageDef = this.getStageDef(s.stageNumber);
+    const events = stageDef.events;
+
+    while (s.stageEventIndex < events.length && s.stageTime >= events[s.stageEventIndex].time) {
+      const ev = events[s.stageEventIndex];
       s.stageEventIndex++;
 
-      if (ev.kind === 'warning') {
+      if (ev.type === 'warning') {
         s.warningTimer = 2.4;
         this.sound.warning();
         continue;
       }
 
-      if (ev.kind === 'boss') {
+      const def = this.getMonsterDef(ev.monsterId);
+      if (!def) continue;
+
+      if (def.role === 'boss') {
         s.bossSpawned = true;
-        s.enemies.push(
-          createEnemy(s.nextEnemyId++, 'boss', GAME_WIDTH + 100, GAME_HEIGHT / 2, s.stageNumber),
-        );
-        continue;
       }
 
-      const count = (ev.count ?? 1) + (ev.kind === 'drone' ? Math.min(3, s.stageNumber - 1) : 0);
-      const baseY = ev.y ?? GAME_HEIGHT / 2;
-      const spacingY = ev.spacingY ?? 0;
-
+      const count = Math.max(1, ev.count);
       for (let i = 0; i < count; i++) {
-        const spawnX = GAME_WIDTH + 40 + i * 52;
-        const spawnY = Math.max(60, Math.min(GAME_HEIGHT - 60, baseY + i * spacingY));
-        s.enemies.push(createEnemy(s.nextEnemyId++, ev.kind, spawnX, spawnY, s.stageNumber));
+        const sx = ev.spawnX + i * ev.spacingX;
+        const sy = Math.max(50, Math.min(GAME_HEIGHT - 50, ev.spawnY + i * ev.spacingY));
+        s.enemies.push(
+          createEnemyFromDef(s.nextEnemyId++, def, sx, sy, s.stageNumber, ev.patternSlot),
+        );
       }
     }
   }
@@ -905,7 +927,7 @@ export class GameEngine {
       this.updateEnemyBehavior(e, dt, p.x, p.y);
 
       // Remove off-screen non-boss enemies
-      if (e.kind !== 'boss' && (e.x < -120 || e.y < -120 || e.y > GAME_HEIGHT + 120)) {
+      if (e.role !== 'boss' && (e.x < -120 || e.y < -120 || e.y > GAME_HEIGHT + 120)) {
         continue;
       }
 
@@ -924,26 +946,26 @@ export class GameEngine {
   }
 
   private updateEnemyBehavior(e: Enemy, dt: number, px: number, py: number): void {
-    // 1) Movement per monster kind
+    // 1) Movement driven by MonsterDef.moveStyle
     let canFire = false;
-    if (e.kind === 'drone') {
-      e.x += e.vx * dt;
+    if (e.moveStyle === 'sine') {
+      e.x -= e.speed * dt;
       e.y = e.baseY + Math.sin(e.age * 4.2) * 55;
-      canFire = e.x < GAME_WIDTH - 40 && e.x > 140;
-    } else if (e.kind === 'turret') {
-      e.x += e.vx * dt;
       canFire = e.x < GAME_WIDTH - 40 && e.x > 120;
-    } else if (e.kind === 'gunship') {
+    } else if (e.moveStyle === 'straight') {
+      e.x -= e.speed * dt;
+      canFire = e.x < GAME_WIDTH - 40 && e.x > 100;
+    } else if (e.moveStyle === 'hover_sine') {
       if (e.x > e.targetX) {
-        e.x += e.vx * dt;
+        e.x -= e.speed * dt;
       } else {
         e.x -= 28 * dt;
         e.y = e.baseY + Math.sin(e.age * 2.2) * 42;
       }
       canFire = e.x < GAME_WIDTH - 20;
-    } else if (e.kind === 'cruiser') {
+    } else if (e.moveStyle === 'cruiser_weave') {
       if (e.x > e.targetX) {
-        e.x += e.vx * dt;
+        e.x -= e.speed * dt;
       } else {
         e.y = e.baseY + Math.sin(e.age * 1.4) * 90;
         if (e.age > 9.5) {
@@ -951,7 +973,7 @@ export class GameEngine {
         }
       }
       canFire = e.x < GAME_WIDTH - 30;
-    } else if (e.kind === 'boss') {
+    } else if (e.moveStyle === 'boss_oscillate') {
       if (e.x > e.targetX) {
         e.x += (e.targetX - e.x) * Math.min(1, dt * 2.6);
       } else {
@@ -963,10 +985,19 @@ export class GameEngine {
 
     if (!canFire) return;
 
-    // 2) Execute custom editor patterns if any enabled slot exists for this monster
-    const enabledPatterns = this.patternBank[e.kind].filter((p) => p.enabled && p.tracks.length > 0);
-    if (enabledPatterns.length > 0) {
-      const pattern = enabledPatterns[e.activePatternIdx % enabledPatterns.length];
+    // 2) Execute custom editor patterns (forced slot from Level Editor, or cycle enabled slots)
+    const bankPatterns = this.patternBank[e.kind] ?? [];
+    const forced =
+      e.forcedPatternSlot > 0
+        ? bankPatterns.filter((p) => p.slot === e.forcedPatternSlot && p.tracks.length > 0)
+        : [];
+    const activeList =
+      forced.length > 0
+        ? forced
+        : bankPatterns.filter((p) => p.enabled && p.tracks.length > 0);
+
+    if (activeList.length > 0) {
+      const pattern = activeList[e.activePatternIdx % activeList.length];
       for (const track of pattern.tracks) {
         if (track.keyframes.length === 0) continue;
         for (let r = 0; r < track.repeatCount; r++) {
@@ -979,35 +1010,17 @@ export class GameEngine {
       e.patternFrame += 1;
       if (e.patternFrame >= Math.max(15, pattern.loopFrames)) {
         e.patternFrame = 0;
-        e.activePatternIdx = (e.activePatternIdx + 1) % enabledPatterns.length;
+        e.activePatternIdx = (e.activePatternIdx + 1) % activeList.length;
       }
       return;
     }
 
-    // 3) Fallback default patterns if all slots are disabled
+    // 3) Fallback default shot if all slots are disabled
     const bullets = this.state.enemyBullets;
     e.fireTimer -= dt;
     if (e.fireTimer > 0) return;
 
-    if (e.kind === 'drone') {
-      e.fireTimer = 1.55;
-      fireAimedFan(bullets, e.x - 10, e.y, px, py, 1, 0, 270, 5.5, COLORS.enemyBulletMagenta, 'orb');
-    } else if (e.kind === 'turret') {
-      e.fireTimer = 1.35;
-      fireAimedFan(bullets, e.x - 12, e.y, px, py, 3, 0.36, 260, 6, COLORS.enemyBulletAmber, 'needle');
-    } else if (e.kind === 'gunship') {
-      e.fireTimer = 1.15;
-      e.patternStep++;
-      if (e.patternStep % 2 === 0) {
-        fireAimedFan(bullets, e.x - 18, e.y, px, py, 5, 0.72, 275, 6, COLORS.enemyBulletCyan, 'needle');
-      } else {
-        fireRing(bullets, e.x, e.y, 10, e.age * 0.8, 210, 5.5, COLORS.enemyBulletMagenta, 'orb');
-      }
-    } else if (e.kind === 'cruiser') {
-      e.fireTimer = 0.24;
-      e.patternStep++;
-      fireRing(bullets, e.x - 10, e.y, 6, e.patternStep * 0.38, 225, 6, COLORS.enemyBulletViolet, 'diamond');
-    } else if (e.kind === 'boss') {
+    if (e.role === 'boss') {
       e.patternStep++;
       e.fireTimer = 0.18;
       fireCrossSpiral(
@@ -1021,6 +1034,9 @@ export class GameEngine {
         COLORS.enemyBulletMagenta,
         COLORS.enemyBulletCyan,
       );
+    } else {
+      e.fireTimer = 1.4;
+      fireAimedFan(bullets, e.x - 10, e.y, px, py, 1, 0, 260, 5.5, COLORS.enemyBulletMagenta, 'orb');
     }
   }
 
@@ -1086,7 +1102,7 @@ export class GameEngine {
 
     if (e.hp <= 0) {
       // Boss phase transition!
-      if (e.kind === 'boss' && e.phase + 1 < e.maxPhases) {
+      if (e.role === 'boss' && e.phase + 1 < e.maxPhases) {
         e.phase += 1;
         e.hp = e.phaseHp[e.phase];
         e.maxHp = e.phaseHp[e.phase];
@@ -1101,10 +1117,9 @@ export class GameEngine {
         return;
       }
 
-      // Destroyed — charge Bomb gauge by enemy strength (5% / 10% / 20%)
+      // Destroyed — charge Bomb gauge by monster role (normal 5% / elite 10% / boss 20%)
       const s = this.state;
-      const bombGain =
-        e.kind === 'drone' ? 5 : e.kind === 'turret' || e.kind === 'gunship' ? 10 : 20;
+      const bombGain = e.role === 'normal' ? 5 : e.role === 'elite' ? 10 : 20;
       s.player.bombGauge = Math.min(100, s.player.bombGauge + bombGain);
 
       s.chain += 1;
@@ -1112,12 +1127,12 @@ export class GameEngine {
       const gained = Math.round(e.score * (1 + Math.min(2, s.chain * 0.08)));
       s.score += gained;
 
-      const isLarge = e.kind === 'cruiser' || e.kind === 'boss';
+      const isLarge = e.role === 'elite' || e.role === 'boss';
       this.sound.enemyDestroy(isLarge);
       this.spawnBurst(e.x, e.y, isLarge ? '#fbbf24' : '#38bdf8', isLarge ? 36 : 16, isLarge ? 320 : 210);
       this.addFloatingText(e.x, e.y - 14, `+${gained}`, '#e0f2fe');
 
-      if (e.kind === 'boss') {
+      if (e.role === 'boss') {
         this.cancelAllEnemyBullets(150);
         this.addShake(0.75, 15);
         this.enterUpgradeSelection();

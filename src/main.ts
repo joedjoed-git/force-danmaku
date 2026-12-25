@@ -1,4 +1,5 @@
 import './style.css';
+import { LevelEditor } from './editor/levelEditor';
 import { PatternEditor } from './editor/patternEditor';
 import { FIXED_DT } from './game/constants';
 import { GameEngine } from './game/engine';
@@ -17,6 +18,7 @@ const renderer = new GameRenderer(canvas);
 // Front-end UI elements
 const uiTitle = document.getElementById('ui-title')!;
 const uiStages = document.getElementById('ui-stages')!;
+const stageGrid = document.getElementById('fe-stage-grid')!;
 const uiPause = document.getElementById('ui-pause')!;
 const uiPauseStage = document.getElementById('ui-pause-stage')!;
 const uiOptions = document.getElementById('ui-options')!;
@@ -33,15 +35,66 @@ type SubScreen = 'none' | 'stages' | 'options';
 let activeSubScreen: SubScreen = 'none';
 let editorOpen = false;
 
-// Pattern Editor integration
+function renderStageSelectGrid(): void {
+  stageGrid.innerHTML = engine.stages
+    .map((st) => {
+      const hpMult = (1 + (st.stageNumber - 1) * 0.45).toFixed(2);
+      const count = st.events.filter((e) => e.type === 'spawn').length;
+      return `
+        <button class="fe-stage-btn" data-stage="${st.stageNumber}" type="button">
+          <span class="fe-st-num">${st.name}</span>
+          <span class="fe-st-desc">웨이브 ${count}개 · HP ${hpMult}x</span>
+        </button>
+      `;
+    })
+    .join('');
+
+  stageGrid.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const stageNum = Number(btn.dataset.stage) || 1;
+      activeSubScreen = 'none';
+      engine.startNewGame(stageNum);
+    });
+  });
+}
+
+// Pattern & Monster Editor integration
 const editorRoot = document.getElementById('pattern-editor');
-let editor: PatternEditor | null = null;
+let patternEditor: PatternEditor | null = null;
 if (editorRoot) {
-  editor = new PatternEditor(
+  patternEditor = new PatternEditor(
     editorRoot,
+    engine.monsters,
     engine.patternBank,
-    (updatedBank) => {
+    (updatedMonsters, updatedBank) => {
+      engine.setMonsters(updatedMonsters);
       engine.setPatternBank(updatedBank);
+    },
+    () => {
+      editorOpen = false;
+    },
+  );
+}
+
+// Level Design Tool integration
+const levelRoot = document.getElementById('level-editor');
+let levelEditor: LevelEditor | null = null;
+if (levelRoot) {
+  levelEditor = new LevelEditor(
+    levelRoot,
+    engine.monsters,
+    engine.patternBank,
+    engine.stages,
+    (updatedStages) => {
+      engine.setStages(updatedStages);
+      renderStageSelectGrid();
+    },
+    (stageNumber, updatedStages) => {
+      engine.setStages(updatedStages);
+      renderStageSelectGrid();
+      editorOpen = false;
+      activeSubScreen = 'none';
+      engine.startNewGame(stageNumber);
     },
     () => {
       editorOpen = false;
@@ -57,6 +110,7 @@ function syncOptionsInputs(): void {
 }
 
 syncOptionsInputs();
+renderStageSelectGrid();
 
 // Title Screen Menu buttons
 document.getElementById('btn-title-start')?.addEventListener('click', () => {
@@ -65,28 +119,27 @@ document.getElementById('btn-title-start')?.addEventListener('click', () => {
 });
 
 document.getElementById('btn-title-stage')?.addEventListener('click', () => {
+  renderStageSelectGrid();
   activeSubScreen = 'stages';
 });
 
-document.getElementById('btn-title-editor')?.addEventListener('click', () => {
-  if (!editor) return;
+document.getElementById('btn-title-level-editor')?.addEventListener('click', () => {
+  if (!levelEditor) return;
   activeSubScreen = 'none';
   editorOpen = true;
-  editor.open(engine.patternBank);
+  levelEditor.open(engine.monsters, engine.patternBank, engine.stages);
+});
+
+document.getElementById('btn-title-editor')?.addEventListener('click', () => {
+  if (!patternEditor) return;
+  activeSubScreen = 'none';
+  editorOpen = true;
+  patternEditor.open(engine.monsters, engine.patternBank);
 });
 
 document.getElementById('btn-title-options')?.addEventListener('click', () => {
   syncOptionsInputs();
   activeSubScreen = 'options';
-});
-
-// Stage Select buttons
-document.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const stageNum = Number(btn.dataset.stage) || 1;
-    activeSubScreen = 'none';
-    engine.startNewGame(stageNum);
-  });
 });
 
 document.getElementById('btn-stage-back')?.addEventListener('click', () => {
@@ -159,7 +212,6 @@ function syncFrontEndUI(): void {
   const s = engine.state;
   const mode = s.mode;
 
-  // Toggle Front-end overlays cleanly based on mode & active sub-screen
   uiTitle.classList.toggle('hidden', mode !== 'title' || activeSubScreen !== 'none');
   uiStages.classList.toggle('hidden', mode !== 'title' || activeSubScreen !== 'stages');
   uiPause.classList.toggle('hidden', mode !== 'paused' || activeSubScreen !== 'none');
@@ -177,7 +229,6 @@ function syncFrontEndUI(): void {
     uiGameOverStats.textContent = `STAGE ${s.stageNumber} · SCORE ${s.score} · GRAZE ${s.graze}`;
   }
 
-  // Mobile button live status
   const p = s.player;
   if (btnBomb) {
     const pct = Math.floor(p.bombGauge);
@@ -213,7 +264,6 @@ function frame(now: number): void {
     accumulator += delta;
     while (accumulator >= FIXED_DT) {
       const polled = input.poll();
-      // If Esc/P is pressed while Options modal is open, close Options first
       if (polled.pauseJustPressed && activeSubScreen !== 'none') {
         activeSubScreen = 'none';
         polled.pauseJustPressed = false;
