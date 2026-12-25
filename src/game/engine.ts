@@ -90,15 +90,6 @@ export function createInitialState(
       hitFlash: 0,
       blockedCount: 0,
     },
-    crystalDrone:
-      witchId === 'witch_c'
-        ? {
-            x: PLAYER_CONFIG.startX - 24,
-            y: PLAYER_CONFIG.startY - 34,
-            bobPhase: 0,
-            fireCooldown: 0,
-          }
-        : null,
     drones: [],
     playerBullets: [],
     waveBeams: [],
@@ -112,18 +103,12 @@ export function createInitialState(
   };
 }
 
-export function getWitchBGrowth(level: number): { straight: number; homing: number } {
+export function getWitchBGrowth(level: number): { straight: number; lasers: number } {
   const lv = Math.max(1, Math.round(level));
-  // Homing missiles unlock at Lv 4, 7, 10, 13 (max 4); straight shots cap at 10!
-  const homing = Math.min(4, Math.floor((lv - 1) / 3));
-  const straight = Math.min(10, lv - homing);
-  return { straight, homing };
-}
-
-export function getWitchCCrystalShots(level: number): number {
-  const lv = Math.max(1, Math.round(level));
-  // 1 -> 2 (Lv4) -> 3 (Lv7) -> 4 (Lv10) -> 5 (Lv13)
-  return Math.min(5, 1 + Math.floor((lv - 1) / 3));
+  // Auxiliary curved tracking lasers unlock at Lv 4, 7, 10, 13 (max 4); straight shots cap at 10!
+  const lasers = Math.min(4, Math.floor((lv - 1) / 3));
+  const straight = Math.min(10, lv - lasers);
+  return { straight, lasers };
 }
 
 export class GameEngine {
@@ -306,7 +291,6 @@ export class GameEngine {
     this.processStageTimeline();
     this.updatePlayer(dt, input);
     this.updateForcePod(dt, input);
-    this.updateCrystalDrone(dt);
     this.updateDrones(dt);
     this.updatePlayerBullets(dt);
     this.updateWaveBeams(dt);
@@ -439,80 +423,88 @@ export class GameEngine {
       this.triggerBomb();
     }
 
-    // Always-on Witch-specific primary attack!
-    if (p.witchId === 'witch_c') {
-      this.updateWitchCLaser(dt);
+    // Always-on Witch primary shot
+    p.fireCooldown = Math.max(0, p.fireCooldown - dt);
+    if (p.fireCooldown <= 0) {
+      p.fireCooldown = PLAYER_CONFIG.fireInterval;
+      this.firePlayerMainShot();
+    }
+
+    // Witch B auxiliary weakened curved tracking lasers (unlocks 1..4 at Lv 4, 7, 10, 13!)
+    if (p.witchId === 'witch_b') {
+      this.updateWitchBTrackingLasers();
     } else {
-      p.fireCooldown = Math.max(0, p.fireCooldown - dt);
-      if (p.fireCooldown <= 0) {
-        p.fireCooldown = PLAYER_CONFIG.fireInterval;
-        this.firePlayerMainShot();
-      }
+      this.state.waveBeams.length = 0;
     }
   }
 
-  private updateWitchCLaser(_dt: number): void {
+  private updateWitchBTrackingLasers(): void {
     const s = this.state;
     const p = s.player;
     const lv = Math.min(this.balance.maxMultishot, Math.max(1, p.upgrades.multishot));
+    const { lasers } = getWitchBGrowth(lv);
+
+    s.waveBeams.length = 0;
+    if (lasers <= 0) return;
+
     const cos = Math.cos(p.aimAngle);
     const sin = Math.sin(p.aimAngle);
-    const startX = p.x + cos * 22;
-    const startY = p.y + sin * 22;
-    // Beam visibly thickens as Witch C levels up (6px -> 24px half-height!)
-    const halfHeight = Math.round(6 + (lv - 1) * 1.3);
-    const dps = 155 + (lv - 1) * 44;
+    const perpX = -sin;
+    const perpY = cos;
 
-    // Find enemy closest to player's Aim ray (within a generous magnetic cone) for curved tracking!
-    let bestTarget: Enemy | null = null;
-    let bestScore = Infinity;
+    // Collect candidate enemies near the Aim cone, sorted by proximity to the aim ray
+    const candidates: { enemy: Enemy; score: number }[] = [];
     for (const e of s.enemies) {
       if (e.x > GAME_WIDTH + 30 || e.x < -30) continue;
-      const dx = e.x - startX;
-      const dy = e.y - startY;
+      const dx = e.x - p.x;
+      const dy = e.y - p.y;
       const dist = Math.hypot(dx, dy);
       if (dist < 10) continue;
       const angleToEnemy = Math.atan2(dy, dx);
       let diff = angleToEnemy - p.aimAngle;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      if (Math.abs(diff) <= 0.78) {
-        // Prefer enemies near the aim ray (weighted angular error + distance)
+      if (Math.abs(diff) <= 0.85) {
         const perpDist = Math.abs(-dx * sin + dy * cos);
-        const score = perpDist * 1.8 + dist * 0.28;
-        if (score < bestScore) {
-          bestScore = score;
-          bestTarget = e;
-        }
+        candidates.push({ enemy: e, score: perpDist * 1.6 + dist * 0.28 });
       }
     }
+    candidates.sort((a, b) => a.score - b.score);
 
-    let ctrlX: number | undefined;
-    let ctrlY: number | undefined;
-    let endX: number | undefined;
-    let endY: number | undefined;
-    let lockedEnemyId: number | null = null;
+    // Emit `lasers` weakened auxiliary tracking beams (thin, balanced DPS = 55/sec each)
+    for (let i = 0; i < lasers; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const tier = Math.floor(i / 2) + 1;
+      const wingOffset = side * (14 + tier * 9);
+      const startX = p.x + cos * 12 + perpX * wingOffset;
+      const startY = p.y + sin * 12 + perpY * wingOffset;
 
-    if (bestTarget) {
-      lockedEnemyId = bestTarget.id;
-      const dist = Math.hypot(bestTarget.x - startX, bestTarget.y - startY);
-      // Bézier control point projects forward along player's aim direction so the laser curves smoothly!
-      const ctrlDist = Math.min(340, dist * 0.55);
-      ctrlX = startX + cos * ctrlDist;
-      ctrlY = startY + sin * ctrlDist;
-      endX = bestTarget.x;
-      endY = bestTarget.y;
-    }
+      const target = candidates.length > 0 ? candidates[i % candidates.length].enemy : null;
+      let ctrlX: number | undefined;
+      let ctrlY: number | undefined;
+      let endX: number | undefined;
+      let endY: number | undefined;
+      let lockedEnemyId: number | null = null;
 
-    if (s.waveBeams.length === 0) {
+      if (target) {
+        lockedEnemyId = target.id;
+        const dist = Math.hypot(target.x - startX, target.y - startY);
+        const ctrlDist = Math.min(280, dist * 0.52);
+        // Curve gracefully outward from each wing before bending onto the tracked enemy!
+        ctrlX = startX + cos * ctrlDist + perpX * wingOffset * 2.2;
+        ctrlY = startY + sin * ctrlDist + perpY * wingOffset * 2.2;
+        endX = target.x;
+        endY = target.y;
+      }
+
       s.waveBeams.push({
         x: startX,
         y: startY,
         angle: p.aimAngle,
-        length: 1550,
-        halfHeight,
-        power: Math.min(1, lv / this.balance.maxMultishot),
-        damagePerSec: dps,
+        length: 1400,
+        halfHeight: 3.5, // Sleek thin auxiliary tracking laser
+        power: 0.4,
+        damagePerSec: 55, // Intentionally weakened auxiliary DPS for tight balance
         life: 0.08,
         maxLife: 0.08,
         cancelsBullets: false,
@@ -522,71 +514,6 @@ export class GameEngine {
         endY,
         lockedEnemyId,
       });
-    } else {
-      const b = s.waveBeams[0];
-      b.x = startX;
-      b.y = startY;
-      b.angle = p.aimAngle;
-      b.halfHeight = halfHeight;
-      b.damagePerSec = dps;
-      b.power = Math.min(1, lv / this.balance.maxMultishot);
-      b.life = 0.08;
-      b.maxLife = 0.08;
-      b.ctrlX = ctrlX;
-      b.ctrlY = ctrlY;
-      b.endX = endX;
-      b.endY = endY;
-      b.lockedEnemyId = lockedEnemyId;
-    }
-  }
-
-  private updateCrystalDrone(dt: number): void {
-    const s = this.state;
-    const p = s.player;
-    const cd = s.crystalDrone;
-    if (!p.alive || !cd) return;
-
-    cd.bobPhase += dt * 3.4;
-    const targetX = p.x - 28 + Math.cos(cd.bobPhase * 0.7) * 12;
-    const targetY = p.y - 36 + Math.sin(cd.bobPhase) * 14;
-    cd.x += (targetX - cd.x) * Math.min(1, dt * 8);
-    cd.y += (targetY - cd.y) * Math.min(1, dt * 8);
-
-    cd.fireCooldown = Math.max(0, cd.fireCooldown - dt);
-    if (cd.fireCooldown <= 0) {
-      const lv = Math.min(this.balance.maxMultishot, Math.max(1, p.upgrades.multishot));
-      const shardCount = getWitchCCrystalShots(lv);
-      cd.fireCooldown = Math.max(0.18, 0.28 - (lv - 1) * 0.005);
-
-      let targetAngle = p.aimAngle;
-      let bestDistSq = Infinity;
-      for (const e of s.enemies) {
-        if (e.x > GAME_WIDTH + 20) continue;
-        const dx = e.x - cd.x;
-        const dy = e.y - cd.y;
-        const dSq = dx * dx + dy * dy;
-        if (dSq < bestDistSq) {
-          bestDistSq = dSq;
-          targetAngle = Math.atan2(dy, dx);
-        }
-      }
-
-      const spd = 1040;
-      const spreadStep = 0.14;
-      const halfSpan = ((shardCount - 1) * spreadStep) / 2;
-      for (let i = 0; i < shardCount; i++) {
-        const ang = targetAngle + i * spreadStep - halfSpan;
-        s.playerBullets.push({
-          x: cd.x,
-          y: cd.y,
-          vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd,
-          radius: 10,
-          damage: 11,
-          color: '#c084fc',
-          fromForce: false,
-        });
-      }
     }
   }
 
@@ -606,8 +533,8 @@ export class GameEngine {
     const radius = Math.round(8 * 1.5); // 12px PC bullet
 
     if (p.witchId === 'witch_b') {
-      // Witch B: Straight linear shots (max 10) + Homing missiles (max 4, unlocked at Lv 4, 7, 10, 13)!
-      const { straight, homing } = getWitchBGrowth(lv);
+      // Witch B: Straight linear shots (max 10) + Auxiliary curved tracking lasers (handled above)
+      const { straight } = getWitchBGrowth(lv);
       const spacing = straight >= 8 ? 5.2 : 6.4;
       const halfSpan = ((straight - 1) * spacing) / 2;
       for (let i = 0; i < straight; i++) {
@@ -622,28 +549,6 @@ export class GameEngine {
           color: '#38bdf8',
           fromForce: false,
         });
-      }
-
-      // Fire Homing Missiles every 3rd main-shot volley so they arc cleanly without clutter
-      if (homing > 0 && Math.floor(this.state.stageTime / PLAYER_CONFIG.fireInterval) % 3 === 0) {
-        const homingSpd = 680;
-        for (let i = 0; i < homing; i++) {
-          const side = i % 2 === 0 ? -1 : 1;
-          const tier = Math.floor(i / 2) + 1;
-          const launchAngle = a + side * (0.45 + tier * 0.22);
-          bullets.push({
-            x: p.x + perpX * side * (12 + tier * 6),
-            y: p.y + perpY * side * (12 + tier * 6),
-            vx: Math.cos(launchAngle) * homingSpd,
-            vy: Math.sin(launchAngle) * homingSpd,
-            radius: 10,
-            damage: 14,
-            color: '#2dd4bf',
-            fromForce: false,
-            homing: true,
-            homingTurnRate: 7.8,
-          });
-        }
       }
     } else {
       // Witch A: Pure Spread fan scaling continuously from 1 up to 15 projectiles!
@@ -819,12 +724,12 @@ export class GameEngine {
       options.push({
         id: 'multishot',
         keyLabel: String(options.length + 1),
-        title: p.witchId === 'witch_c' ? '레이저 출력 강화' : '발사체 수량 증가',
+        title: '발사체 수량 증가',
         subtitle: `SHOT  ${u.multishot} → ${u.multishot + 1} (최대 ${maxShot})`,
         desc:
-          p.witchId === 'witch_c'
-            ? '에테르 레이저 굵기·위력과\n크리스탈 드론 화력이 상승합니다.'
-            : '메인 샷의 동시 발사 수량이\n+1 증가합니다.',
+          p.witchId === 'witch_b'
+            ? '직선 발사체 증가(최대 10) 및\n중간 단계마다 유도 레이저가 추가됩니다.'
+            : '메인 샷의 부채꼴 발사 수량이\n+1 증가합니다.',
         accent: '#38bdf8',
         currentLevel: u.multishot,
       });

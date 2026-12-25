@@ -227,14 +227,14 @@ body.touch-mode #game-canvas {
 }
 
 .fe-witch-card {
-  width: min(96%, 680px);
+  width: min(94%, 540px);
 }
 
 .fe-witch-grid {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
   margin: 6px 0;
 }
 

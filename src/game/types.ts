@@ -8,14 +8,7 @@ export interface GameSettings {
 
 export type UpgradeId = 'bomb' | 'multishot' | 'drone';
 
-export type WitchId = 'witch_a' | 'witch_b' | 'witch_c';
-
-export interface CrystalDrone {
-  x: number;
-  y: number;
-  bobPhase: number;
-  fireCooldown: number;
-}
+export type WitchId = 'witch_a' | 'witch_b';
 
 export interface UpgradeOption {
   id: UpgradeId;
@@ -270,7 +263,6 @@ export interface GameState {
   hoveredUpgradeIndex: number;
   player: Player;
   force: ForcePod;
-  crystalDrone: CrystalDrone | null; // Exclusive companion for Witch C!
   drones: OrbitDrone[];
   playerBullets: PlayerBullet[];
   waveBeams: WaveBeam[];

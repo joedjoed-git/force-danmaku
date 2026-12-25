@@ -1,5 +1,5 @@
 import { COLORS, FORCE_CONFIG, GAME_HEIGHT, GAME_WIDTH, getUpgradeCardRects, PLAYER_CONFIG } from '../game/constants';
-import { getWitchBGrowth, getWitchCCrystalShots } from '../game/engine';
+import { getWitchBGrowth } from '../game/engine';
 import { Enemy, EnemyBullet, GameState } from '../game/types';
 import { AssetStore } from './assets';
 
@@ -38,7 +38,6 @@ export class GameRenderer {
     this.drawBossDeathSeq(state);
     this.drawPickups(state);
     this.drawForcePod(state);
-    this.drawCrystalDrone(state);
     this.drawOrbitDrones(state);
     if (state.player.alive) {
       this.drawPlayer(state);
@@ -410,56 +409,6 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  private drawCrystalDrone(state: GameState): void {
-    const cd = state.crystalDrone;
-    if (!cd || !state.player.alive) return;
-    const ctx = this.ctx;
-
-    // Subtle violet arcane tether to Witch C
-    ctx.save();
-    ctx.strokeStyle = 'rgba(192, 132, 252, 0.35)';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(state.player.x, state.player.y);
-    ctx.lineTo(cd.x, cd.y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.translate(Math.round(cd.x), Math.round(cd.y));
-
-    // Glowing crystal aura
-    ctx.fillStyle = 'rgba(192, 132, 252, 0.28)';
-    ctx.beginPath();
-    ctx.arc(0, 0, 17 + Math.sin(cd.bobPhase * 2) * 2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Tall crystalline prism silhouette (distinct from green orbit drones!)
-    ctx.fillStyle = '#a855f7';
-    ctx.strokeStyle = '#f5d0fe';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, -15);
-    ctx.lineTo(10, 0);
-    ctx.lineTo(0, 15);
-    ctx.lineTo(-10, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Inner bright crystal core
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(0, -7);
-    ctx.lineTo(4, 0);
-    ctx.lineTo(0, 7);
-    ctx.lineTo(-4, 0);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.restore();
-  }
-
   private drawOrbitDrones(state: GameState): void {
     const ctx = this.ctx;
     if (state.drones.length === 0) return;
@@ -534,7 +483,6 @@ export class GameRenderer {
 
   private drawWaveBeams(state: GameState): void {
     const ctx = this.ctx;
-    const isWitchC = state.player.witchId === 'witch_c';
     for (const beam of state.waveBeams) {
       const alpha = Math.min(1, beam.life / (beam.maxLife * 0.4));
       const flicker = 0.88 + Math.sin(state.stageTime * 42) * 0.12;
@@ -549,54 +497,45 @@ export class GameRenderer {
         beam.endX !== undefined &&
         beam.endY !== undefined
       ) {
-        // Curved Bézier tracking laser (Witch C!)
+        // Witch B's sleek auxiliary curved tracking laser (cyan-violet glow)
         ctx.lineCap = 'round';
-        ctx.strokeStyle = 'rgba(168, 85, 247, 0.34)';
-        ctx.lineWidth = h * 2.9;
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+        ctx.lineWidth = h * 3.0;
         ctx.beginPath();
         ctx.moveTo(beam.x, beam.y);
         ctx.quadraticCurveTo(beam.ctrlX, beam.ctrlY, beam.endX, beam.endY);
         ctx.stroke();
 
-        ctx.strokeStyle = '#a855f7';
-        ctx.lineWidth = h * 1.85;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = h * 1.7;
         ctx.beginPath();
         ctx.moveTo(beam.x, beam.y);
         ctx.quadraticCurveTo(beam.ctrlX, beam.ctrlY, beam.endX, beam.endY);
         ctx.stroke();
 
-        ctx.strokeStyle = '#f5d0fe';
-        ctx.lineWidth = h * 0.85;
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = h * 0.75;
         ctx.beginPath();
         ctx.moveTo(beam.x, beam.y);
         ctx.quadraticCurveTo(beam.ctrlX, beam.ctrlY, beam.endX, beam.endY);
         ctx.stroke();
 
-        // Searing impact flare on the tracked enemy!
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(beam.endX, beam.endY, h * 1.15, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(beam.x, beam.y, h * 0.9, 0, Math.PI * 2);
+        ctx.arc(beam.endX, beam.endY, h * 1.35, 0, Math.PI * 2);
         ctx.fill();
       } else {
         ctx.translate(beam.x, beam.y);
         ctx.rotate(beam.angle);
 
-        ctx.fillStyle = isWitchC ? 'rgba(168, 85, 247, 0.36)' : 'rgba(56, 189, 248, 0.45)';
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
         ctx.fillRect(0, -h * 1.45, beam.length, h * 2.9);
 
-        ctx.fillStyle = isWitchC ? '#a855f7' : COLORS.waveBeamOuter;
+        ctx.fillStyle = COLORS.waveBeamOuter;
         ctx.fillRect(0, -h, beam.length, h * 2);
 
-        ctx.fillStyle = isWitchC ? '#f5d0fe' : COLORS.waveBeamInner;
+        ctx.fillStyle = COLORS.waveBeamInner;
         ctx.fillRect(0, -h * 0.45, beam.length, h * 0.9);
-
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(0, 0, h * 1.15, 0, Math.PI * 2);
-        ctx.fill();
       }
 
       ctx.restore();
@@ -653,8 +592,7 @@ export class GameRenderer {
 
     ctx.translate(x, y);
 
-    const reticleColor =
-      p.witchId === 'witch_a' ? '#fbbf24' : p.witchId === 'witch_b' ? '#38bdf8' : '#c084fc';
+    const reticleColor = p.witchId === 'witch_a' ? '#fbbf24' : '#38bdf8';
     ctx.strokeStyle = reticleColor;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -1014,12 +952,8 @@ export class GameRenderer {
     let witchAccent = '#fbbf24';
     if (p.witchId === 'witch_b') {
       const g = getWitchBGrowth(p.upgrades.multishot);
-      witchLabel = `B 마녀 · 직선 ${g.straight}발 + 유도탄 ${g.homing}발`;
+      witchLabel = `B 마녀 · 직선 ${g.straight}발 + 유도레이저 ${g.lasers}줄기`;
       witchAccent = '#38bdf8';
-    } else if (p.witchId === 'witch_c') {
-      const cShots = getWitchCCrystalShots(p.upgrades.multishot);
-      witchLabel = `C 마녀 · 추적레이저 Lv.${p.upgrades.multishot} + 크리스탈 ${cShots}발`;
-      witchAccent = '#c084fc';
     }
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
     ctx.fillRect(modeX, modeY - 18, 310, 24);
