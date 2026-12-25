@@ -33,7 +33,7 @@ export interface EnemyPattern {
 
 export type MonsterPatternBank = Record<string, EnemyPattern[]>;
 
-const STORAGE_KEY = 'force_danmaku_pattern_bank_v1';
+const STORAGE_KEY = 'force_danmaku_pattern_bank_v2';
 
 export function makeDefaultSlotsForMonster(
   slot1Tracks: BulletTrack[] = [],
@@ -240,6 +240,24 @@ export function createPresetTrack(
 }
 
 export function createDefaultPatternBank(): MonsterPatternBank {
+  const bossPat4TrackA = {
+    ...createPresetTrack('spiral'),
+    name: '역회전 교차 나선',
+    angleStepDeg: -18,
+    repeatCount: 12,
+    repeatInterval: 9,
+    color: COLORS.enemyBulletMagenta,
+  };
+  const bossPat4TrackB = {
+    ...createPresetTrack('ring'),
+    name: '전방위 압박 링',
+    spawnFrame: 30,
+    count: 16,
+    repeatCount: 3,
+    repeatInterval: 45,
+    color: COLORS.enemyBulletCyan,
+  };
+
   return {
     drone: makeDefaultSlotsForMonster([createPresetTrack('straight')]),
     turret: makeDefaultSlotsForMonster([
@@ -254,10 +272,25 @@ export function createDefaultPatternBank(): MonsterPatternBank {
     gunship: makeDefaultSlotsForMonster([createPresetTrack('fan')], [createPresetTrack('ring')]),
     cruiser: makeDefaultSlotsForMonster([createPresetTrack('spiral')], [createPresetTrack('wave')]),
     boss: makeDefaultSlotsForMonster(
+      // Boss Pattern 1: Spiral + Aimed Fan
       [createPresetTrack('spiral'), { ...createPresetTrack('fan'), spawnFrame: 45, repeatCount: 1 }],
+      // Boss Pattern 2: Ring + Boomerang
       [createPresetTrack('ring'), createPresetTrack('boomerang')],
-      [createPresetTrack('wave')],
-      [],
+      // Boss Pattern 3: S-Wave Curtain + Fast Aimed Fan
+      [
+        createPresetTrack('wave'),
+        {
+          ...createPresetTrack('fan'),
+          name: '고속 조준침',
+          spawnFrame: 35,
+          count: 5,
+          spreadDeg: 36,
+          repeatCount: 2,
+          repeatInterval: 45,
+        },
+      ],
+      // Boss Pattern 4: Reverse Cross Spiral + 16-Way Ring
+      [bossPat4TrackA, bossPat4TrackB],
     ),
   };
 }

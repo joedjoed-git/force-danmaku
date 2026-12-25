@@ -158,7 +158,8 @@ export class LevelEditor {
             <div class="pe-section-head">
               <span>등장 타임라인</span>
               <div style="display:flex;gap:4px">
-                <button id="le-btn-add-spawn" class="pe-btn pe-btn-sm pe-btn-accent" type="button">+ 적</button>
+                <button id="le-btn-add-spawn" class="pe-btn pe-btn-sm pe-btn-accent" type="button">+ 일반</button>
+                <button id="le-btn-add-boss" class="pe-btn pe-btn-sm" style="border-color:#f43f5e;color:#fda4af" type="button">+ 보스</button>
                 <button id="le-btn-add-warn" class="pe-btn pe-btn-sm" type="button">+ 경고</button>
               </div>
             </div>
@@ -302,7 +303,7 @@ export class LevelEditor {
             count: 3,
             spacingX: 52,
             spacingY: 45,
-            patternSlot: 0,
+            patternSlots: [1],
           },
           {
             id: makeEventId(),
@@ -314,7 +315,7 @@ export class LevelEditor {
             count: 1,
             spacingX: 0,
             spacingY: 0,
-            patternSlot: 0,
+            patternSlots: [],
           },
           {
             id: makeEventId(),
@@ -326,7 +327,7 @@ export class LevelEditor {
             count: 1,
             spacingX: 0,
             spacingY: 0,
-            patternSlot: 0,
+            patternSlots: [1, 2, 3, 4],
           },
         ],
       };
@@ -369,6 +370,28 @@ export class LevelEditor {
       this.addSpawnEventAt(Number(this.playTime.toFixed(1)), GAME_HEIGHT / 2);
     });
 
+    q<HTMLButtonElement>('#le-btn-add-boss').addEventListener('click', () => {
+      const bossDef = this.monsters.find((m) => m.role === 'boss') ?? this.monsters[0];
+      const ev: StageSpawnEvent = {
+        id: makeEventId(),
+        time: Number(this.playTime.toFixed(1)),
+        type: 'spawn',
+        monsterId: bossDef.id,
+        spawnX: GAME_WIDTH + 100,
+        spawnY: GAME_HEIGHT / 2,
+        count: 1,
+        spacingX: 0,
+        spacingY: 0,
+        patternSlots: [1, 2],
+      };
+      this.getStage().events.push(ev);
+      this.sortActiveEvents();
+      this.selectedEventId = ev.id;
+      this.renderEventList();
+      this.renderInspector();
+      this.resetSimulationTo(this.playTime);
+    });
+
     q<HTMLButtonElement>('#le-btn-add-warn').addEventListener('click', () => {
       const ev: StageSpawnEvent = {
         id: makeEventId(),
@@ -380,7 +403,7 @@ export class LevelEditor {
         count: 1,
         spacingX: 0,
         spacingY: 0,
-        patternSlot: 0,
+        patternSlots: [],
       };
       this.getStage().events.push(ev);
       this.sortActiveEvents();
@@ -477,7 +500,7 @@ export class LevelEditor {
       count: def.role === 'normal' ? 3 : 1,
       spacingX: 52,
       spacingY: def.role === 'normal' ? 40 : 0,
-      patternSlot: 0,
+      patternSlots: def.role === 'boss' ? [1, 2] : [1],
     };
     this.getStage().events.push(ev);
     this.sortActiveEvents();
@@ -542,13 +565,15 @@ export class LevelEditor {
           `;
         }
         const mob = this.getMonster(ev.monsterId);
-        const patTxt = ev.patternSlot > 0 ? `P${ev.patternSlot}` : '순환';
+        const roleTag = mob.role === 'boss' ? '[보스]' : mob.role === 'elite' ? '[정예]' : '[일반]';
+        const patTxt =
+          ev.patternSlots.length > 0 ? ev.patternSlots.map((n) => `P${n}`).join(',') : '전체';
         return `
           <div class="pe-track-item ${sel}" data-ev-id="${ev.id}">
             <span class="pe-swatch" style="background:${mob.color}"></span>
             <div class="pe-track-meta">
-              <div class="pe-track-name">${ev.time.toFixed(1)}s · ${mob.name} ×${ev.count}</div>
-              <div class="pe-track-sub">Y:${ev.spawnY} · 패턴:${patTxt}</div>
+              <div class="pe-track-name">${ev.time.toFixed(1)}s · ${roleTag} ${mob.name} ×${ev.count}</div>
+              <div class="pe-track-sub">Y:${ev.spawnY} · 패턴: ${patTxt}</div>
             </div>
             <button class="pe-icon-btn" data-ev-dup="${ev.id}" title="복제" type="button">⧉</button>
             <button class="pe-icon-btn pe-danger" data-ev-del="${ev.id}" title="삭제" type="button">×</button>
@@ -627,26 +652,31 @@ export class LevelEditor {
           ev.type === 'spawn'
             ? `
           <label class="pe-field">
-            <span>몬스터 종류</span>
+            <span>몬스터 종류 (일반 / 정예 / 보스)</span>
             <select id="le-ev-mob" class="pe-select">
               ${this.monsters
-                .map((m) => `<option value="${m.id}" ${m.id === ev.monsterId ? 'selected' : ''}>${m.name}</option>`)
+                .map((m) => {
+                  const tag = m.role === 'boss' ? '[보스]' : m.role === 'elite' ? '[정예]' : '[일반]';
+                  return `<option value="${m.id}" ${m.id === ev.monsterId ? 'selected' : ''}>${tag} ${m.name}</option>`;
+                })
                 .join('')}
             </select>
           </label>
+          <div class="pe-field">
+            <span>사용 공격 패턴 (복수 선택 시 순환 반복)</span>
+            <div style="display:flex;gap:8px;padding:4px 0">
+              ${[1, 2, 3, 4]
+                .map(
+                  (slot) =>
+                    `<label class="pe-check"><input type="checkbox" data-ev-pslot="${slot}" ${ev.patternSlots.includes(slot) ? 'checked' : ''} /> P${slot}</label>`,
+                )
+                .join('')}
+            </div>
+          </div>
           <div class="pe-grid2">
             <label class="pe-field"><span>등장 X</span><input id="le-ev-x" class="pe-num" type="number" min="400" max="1500" step="10" value="${ev.spawnX}" /></label>
             <label class="pe-field"><span>등장 Y</span><input id="le-ev-y" class="pe-num" type="number" min="50" max="670" step="10" value="${ev.spawnY}" /></label>
             <label class="pe-field"><span>등장 수</span><input id="le-ev-count" class="pe-num" type="number" min="1" max="12" value="${ev.count}" /></label>
-            <label class="pe-field"><span>공격 패턴</span>
-              <select id="le-ev-pat" class="pe-select">
-                <option value="0" ${ev.patternSlot === 0 ? 'selected' : ''}>활성 순환</option>
-                <option value="1" ${ev.patternSlot === 1 ? 'selected' : ''}>패턴 1</option>
-                <option value="2" ${ev.patternSlot === 2 ? 'selected' : ''}>패턴 2</option>
-                <option value="3" ${ev.patternSlot === 3 ? 'selected' : ''}>패턴 3</option>
-                <option value="4" ${ev.patternSlot === 4 ? 'selected' : ''}>패턴 4</option>
-              </select>
-            </label>
             <label class="pe-field"><span>편대 X간격</span><input id="le-ev-sx" class="pe-num" type="number" min="-150" max="200" step="4" value="${ev.spacingX}" /></label>
             <label class="pe-field"><span>편대 Y간격</span><input id="le-ev-sy" class="pe-num" type="number" min="-150" max="150" step="4" value="${ev.spacingY}" /></label>
           </div>
@@ -675,9 +705,20 @@ export class LevelEditor {
     bind('#le-ev-x', (v) => (ev.spawnX = Math.round(Number(v) || GAME_WIDTH + 40)));
     bind('#le-ev-y', (v) => (ev.spawnY = Math.max(50, Math.min(670, Math.round(Number(v) || 360)))));
     bind('#le-ev-count', (v) => (ev.count = Math.max(1, Math.min(12, Math.round(Number(v) || 1)))));
-    bind('#le-ev-pat', (v) => (ev.patternSlot = Number(v) || 0));
     bind('#le-ev-sx', (v) => (ev.spacingX = Math.round(Number(v) || 0)));
     bind('#le-ev-sy', (v) => (ev.spacingY = Math.round(Number(v) || 0)));
+
+    container.querySelectorAll<HTMLInputElement>('[data-ev-pslot]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const checked: number[] = [];
+        container.querySelectorAll<HTMLInputElement>('[data-ev-pslot]').forEach((box) => {
+          if (box.checked) checked.push(Number(box.dataset.evPslot));
+        });
+        ev.patternSlots = checked;
+        this.renderEventList();
+        this.resetSimulationTo(this.playTime);
+      });
+    });
   }
 
   private syncTimelineRange(): void {
@@ -727,7 +768,7 @@ export class LevelEditor {
       for (let i = 0; i < Math.max(1, ev.count); i++) {
         const sx = ev.spawnX + i * ev.spacingX;
         const sy = Math.max(50, Math.min(GAME_HEIGHT - 50, ev.spawnY + i * ev.spacingY));
-        this.simEnemies.push(createEnemyFromDef(this.simNextId++, def, sx, sy, st.stageNumber, ev.patternSlot));
+        this.simEnemies.push(createEnemyFromDef(this.simNextId++, def, sx, sy, st.stageNumber, ev.patternSlots));
       }
     }
 
@@ -774,11 +815,13 @@ export class LevelEditor {
 
       if (canFire) {
         const bankPatterns = this.patternBank[e.kind] ?? [];
-        const forced =
-          e.forcedPatternSlot > 0
-            ? bankPatterns.filter((p) => p.slot === e.forcedPatternSlot && p.tracks.length > 0)
+        const allowed =
+          e.allowedPatternSlots.length > 0
+            ? e.allowedPatternSlots
+                .map((slot) => bankPatterns.find((p) => p.slot === slot && p.tracks.length > 0))
+                .filter((p): p is NonNullable<typeof p> => Boolean(p))
             : [];
-        const activeList = forced.length > 0 ? forced : bankPatterns.filter((p) => p.enabled && p.tracks.length > 0);
+        const activeList = allowed.length > 0 ? allowed : bankPatterns.filter((p) => p.enabled && p.tracks.length > 0);
         if (activeList.length > 0) {
           const pat = activeList[e.activePatternIdx % activeList.length];
           for (const tr of pat.tracks) {

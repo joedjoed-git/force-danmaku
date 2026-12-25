@@ -12,7 +12,7 @@ export interface StageSpawnEvent {
   count: number;
   spacingX: number;
   spacingY: number;
-  patternSlot: number; // 0 = cycle enabled patterns, 1..4 = specific slot
+  patternSlots: number[]; // e.g. [1, 2], [1, 2, 3], [1, 2, 3, 4]; empty = all enabled slots
 }
 
 export interface StageDef {
@@ -22,7 +22,7 @@ export interface StageDef {
   events: StageSpawnEvent[];
 }
 
-const STAGE_STORAGE_KEY = 'force_danmaku_stages_v2';
+const STAGE_STORAGE_KEY = 'force_danmaku_stages_v3';
 
 export function makeEventId(): string {
   return `ev_${Math.random().toString(36).slice(2, 8)}`;
@@ -34,7 +34,7 @@ function ev(
   spawnY: number,
   count = 1,
   spacingY = 0,
-  patternSlot = 0,
+  patternSlots: number[] = [1],
   spawnX = GAME_WIDTH + 40,
 ): StageSpawnEvent {
   return {
@@ -47,7 +47,7 @@ function ev(
     count,
     spacingX: 52,
     spacingY,
-    patternSlot,
+    patternSlots,
   };
 }
 
@@ -62,126 +62,126 @@ function warn(time: number): StageSpawnEvent {
     count: 1,
     spacingX: 0,
     spacingY: 0,
-    patternSlot: 0,
+    patternSlots: [],
   };
 }
 
 export function createDefaultStages(): StageDef[] {
   return [
     {
-      // 50% density: 16 non-boss enemies + Boss
+      // STAGE 1 (50%): 일반 몬스터 중심 (패턴 1) + 보스 패턴 [1, 2] 반복
       stageNumber: 1,
-      name: 'STAGE 1 — 외곽 초계선 (50%)',
+      name: 'STAGE 1 — 외곽 초계선 (보스 P1~2)',
       durationSec: 36,
       events: [
-        ev(1.2, 'drone', 200, 2, 48),
-        ev(4.2, 'drone', 500, 2, -48),
-        ev(7.5, 'turret', 200, 1),
-        ev(9.5, 'drone', 360, 2, 45),
-        ev(12.5, 'gunship', 320, 1),
-        ev(15.5, 'drone', 180, 2, 50),
-        ev(17.5, 'turret', 540, 1),
-        ev(20.0, 'cruiser', 360, 1),
-        ev(22.8, 'gunship', 260, 1),
-        ev(24.0, 'drone', 440, 3, 48),
+        ev(1.2, 'drone', 200, 2, 48, [1]),
+        ev(4.2, 'drone', 500, 2, -48, [1]),
+        ev(7.5, 'turret', 200, 1, 0, [1]),
+        ev(9.5, 'drone', 360, 2, 45, [1]),
+        ev(12.5, 'gunship', 320, 1, 0, [1]),
+        ev(15.5, 'drone', 180, 2, 50, [1]),
+        ev(17.5, 'turret', 540, 1, 0, [1]),
+        ev(20.0, 'gunship', 460, 1, 0, [1]),
+        ev(22.8, 'turret', 240, 1, 0, [1]),
+        ev(24.0, 'drone', 440, 3, 48, [1]),
         warn(26.8),
-        ev(29.2, 'boss', GAME_HEIGHT / 2, 1, 0, 0, GAME_WIDTH + 100),
+        ev(29.2, 'boss', GAME_HEIGHT / 2, 1, 0, [1, 2], GAME_WIDTH + 100),
       ],
     },
     {
-      // 60% density: 20 non-boss enemies + Boss
+      // STAGE 2 (60%): 정예 Cruiser 합류 + Gunship 패턴 [1, 2] + 보스 패턴 [1, 2, 3]
       stageNumber: 2,
-      name: 'STAGE 2 — 화력 돌파 (60%)',
+      name: 'STAGE 2 — 화력 돌파 (보스 P1~3)',
       durationSec: 38,
       events: [
-        ev(1.0, 'drone', 180, 3, 44),
-        ev(3.8, 'turret', 220, 1),
-        ev(3.8, 'turret', 500, 1),
-        ev(6.8, 'gunship', 360, 1),
-        ev(9.5, 'drone', 520, 3, -44),
-        ev(12.5, 'cruiser', 260, 1),
-        ev(15.8, 'gunship', 480, 1),
-        ev(18.2, 'drone', 220, 3, 46),
-        ev(20.8, 'cruiser', 440, 1),
-        ev(23.0, 'turret', 160, 1),
-        ev(23.0, 'gunship', 360, 1),
-        ev(24.5, 'drone', 480, 3, -44),
+        ev(1.0, 'drone', 180, 3, 44, [1]),
+        ev(3.8, 'turret', 220, 1, 0, [1]),
+        ev(3.8, 'turret', 500, 1, 0, [1]),
+        ev(6.8, 'gunship', 360, 1, 0, [1, 2]),
+        ev(9.5, 'drone', 520, 3, -44, [1]),
+        ev(12.5, 'cruiser', 260, 1, 0, [1]),
+        ev(15.8, 'gunship', 480, 1, 0, [1, 2]),
+        ev(18.2, 'drone', 220, 3, 46, [1]),
+        ev(20.8, 'cruiser', 440, 1, 0, [1]),
+        ev(23.0, 'turret', 160, 1, 0, [1]),
+        ev(23.0, 'gunship', 360, 1, 0, [1, 2]),
+        ev(24.5, 'drone', 480, 3, -44, [1]),
         warn(26.8),
-        ev(29.2, 'boss', GAME_HEIGHT / 2, 1, 0, 0, GAME_WIDTH + 100),
+        ev(29.2, 'boss', GAME_HEIGHT / 2, 1, 0, [1, 2, 3], GAME_WIDTH + 100),
       ],
     },
     {
-      // 70% density: 23 non-boss enemies + Boss
+      // STAGE 3 (70%): 정예 Cruiser 패턴 [1, 2] 해금 + 보스 패턴 [1, 2, 3, 4]
       stageNumber: 3,
-      name: 'STAGE 3 — 고밀도 탄막 구역 (70%)',
+      name: 'STAGE 3 — 고밀도 탄막 구역 (보스 P1~4)',
       durationSec: 40,
       events: [
-        ev(1.0, 'gunship', 240, 1),
-        ev(1.0, 'drone', 480, 3, -40),
-        ev(4.2, 'drone', 200, 3, 44),
-        ev(7.2, 'cruiser', 360, 1),
-        ev(10.2, 'turret', 150, 1),
-        ev(10.2, 'turret', 570, 1),
-        ev(13.2, 'gunship', 220, 1),
-        ev(13.2, 'gunship', 500, 1),
-        ev(16.2, 'drone', 320, 4, 42),
-        ev(19.2, 'cruiser', 240, 1),
-        ev(19.2, 'cruiser', 480, 1),
-        ev(22.5, 'gunship', 360, 1),
-        ev(22.5, 'drone', 180, 4, 48),
+        ev(1.0, 'gunship', 240, 1, 0, [1, 2]),
+        ev(1.0, 'drone', 480, 3, -40, [1]),
+        ev(4.2, 'drone', 200, 3, 44, [1]),
+        ev(7.2, 'cruiser', 360, 1, 0, [1, 2]),
+        ev(10.2, 'turret', 150, 1, 0, [1]),
+        ev(10.2, 'turret', 570, 1, 0, [1]),
+        ev(13.2, 'gunship', 220, 1, 0, [1, 2]),
+        ev(13.2, 'gunship', 500, 1, 0, [1, 2]),
+        ev(16.2, 'drone', 320, 4, 42, [1]),
+        ev(19.2, 'cruiser', 240, 1, 0, [1, 2]),
+        ev(19.2, 'cruiser', 480, 1, 0, [2]),
+        ev(22.5, 'gunship', 360, 1, 0, [1, 2]),
+        ev(22.5, 'drone', 180, 4, 48, [1]),
         warn(26.8),
-        ev(29.2, 'boss', GAME_HEIGHT / 2, 1, 0, 0, GAME_WIDTH + 100),
+        ev(29.2, 'boss', GAME_HEIGHT / 2, 1, 0, [1, 2, 3, 4], GAME_WIDTH + 100),
       ],
     },
     {
-      // 80% density: 27 non-boss enemies + Boss
+      // STAGE 4 (80%): 엘리트 편대 + 보스 패턴 [1, 2, 3, 4]
       stageNumber: 4,
-      name: 'STAGE 4 — 엘리트 함대 (80%)',
+      name: 'STAGE 4 — 엘리트 함대 (보스 P1~4)',
       durationSec: 40,
       events: [
-        ev(0.9, 'cruiser', 240, 1),
-        ev(0.9, 'drone', 480, 4, -40),
-        ev(4.0, 'gunship', 180, 1),
-        ev(4.0, 'gunship', 540, 1),
-        ev(7.2, 'drone', 200, 4, 45),
-        ev(10.0, 'cruiser', 360, 1),
-        ev(10.0, 'turret', 140, 1),
-        ev(10.0, 'turret', 580, 1),
-        ev(13.5, 'gunship', 220, 1),
-        ev(13.5, 'gunship', 360, 1),
-        ev(13.5, 'gunship', 500, 1),
-        ev(17.2, 'drone', 460, 4, -44),
-        ev(20.2, 'cruiser', 220, 1),
-        ev(20.2, 'cruiser', 500, 1),
-        ev(23.2, 'drone', 240, 4, 46),
+        ev(0.9, 'cruiser', 240, 1, 0, [1, 2]),
+        ev(0.9, 'drone', 480, 4, -40, [1]),
+        ev(4.0, 'gunship', 180, 1, 0, [1, 2]),
+        ev(4.0, 'gunship', 540, 1, 0, [2]),
+        ev(7.2, 'drone', 200, 4, 45, [1]),
+        ev(10.0, 'cruiser', 360, 1, 0, [1, 2]),
+        ev(10.0, 'turret', 140, 1, 0, [1]),
+        ev(10.0, 'turret', 580, 1, 0, [1]),
+        ev(13.5, 'gunship', 220, 1, 0, [1, 2]),
+        ev(13.5, 'gunship', 360, 1, 0, [2]),
+        ev(13.5, 'gunship', 500, 1, 0, [1, 2]),
+        ev(17.2, 'drone', 460, 4, -44, [1]),
+        ev(20.2, 'cruiser', 220, 1, 0, [1, 2]),
+        ev(20.2, 'cruiser', 500, 1, 0, [1, 2]),
+        ev(23.2, 'drone', 240, 4, 46, [1]),
         warn(26.8),
-        ev(29.2, 'boss', GAME_HEIGHT / 2, 1, 0, 0, GAME_WIDTH + 100),
+        ev(29.2, 'boss', GAME_HEIGHT / 2, 1, 0, [1, 2, 3, 4], GAME_WIDTH + 100),
       ],
     },
     {
-      // 90% density: 30 non-boss enemies + Boss
+      // STAGE 5 (90%): 익스트림 코어 + 보스 패턴 [1, 2, 3, 4]
       stageNumber: 5,
-      name: 'STAGE 5 — 익스트림 코어 (90%)',
+      name: 'STAGE 5 — 익스트림 코어 (보스 P1~4)',
       durationSec: 42,
       events: [
-        ev(0.8, 'cruiser', 200, 1),
-        ev(0.8, 'cruiser', 520, 1),
-        ev(4.0, 'drone', 170, 5, 46),
-        ev(7.2, 'gunship', 180, 1),
-        ev(7.2, 'gunship', 360, 1),
-        ev(7.2, 'gunship', 540, 1),
-        ev(10.8, 'turret', 140, 1),
-        ev(10.8, 'turret', 580, 1),
-        ev(10.8, 'drone', 340, 4, 40),
-        ev(14.2, 'cruiser', 360, 1),
-        ev(17.0, 'cruiser', 220, 1),
-        ev(17.0, 'cruiser', 500, 1),
-        ev(20.2, 'gunship', 200, 1),
-        ev(20.2, 'gunship', 520, 1),
-        ev(20.2, 'drone', 280, 5, 42),
-        ev(23.5, 'drone', 520, 4, -45),
+        ev(0.8, 'cruiser', 200, 1, 0, [1, 2]),
+        ev(0.8, 'cruiser', 520, 1, 0, [2, 1]),
+        ev(4.0, 'drone', 170, 5, 46, [1]),
+        ev(7.2, 'gunship', 180, 1, 0, [1, 2]),
+        ev(7.2, 'gunship', 360, 1, 0, [2]),
+        ev(7.2, 'gunship', 540, 1, 0, [1, 2]),
+        ev(10.8, 'turret', 140, 1, 0, [1]),
+        ev(10.8, 'turret', 580, 1, 0, [1]),
+        ev(10.8, 'drone', 340, 4, 40, [1]),
+        ev(14.2, 'cruiser', 360, 1, 0, [1, 2]),
+        ev(17.0, 'cruiser', 220, 1, 0, [1, 2]),
+        ev(17.0, 'cruiser', 500, 1, 0, [1, 2]),
+        ev(20.2, 'gunship', 200, 1, 0, [1, 2]),
+        ev(20.2, 'gunship', 520, 1, 0, [1, 2]),
+        ev(20.2, 'drone', 280, 5, 42, [1]),
+        ev(23.5, 'drone', 520, 4, -45, [1]),
         warn(27.0),
-        ev(29.5, 'boss', GAME_HEIGHT / 2, 1, 0, 0, GAME_WIDTH + 100),
+        ev(29.5, 'boss', GAME_HEIGHT / 2, 1, 0, [1, 2, 3, 4], GAME_WIDTH + 100),
       ],
     },
   ];
@@ -219,7 +219,7 @@ export function createEnemyFromDef(
   x: number,
   y: number,
   stageNumber = 1,
-  forcedPatternSlot = 0,
+  allowedPatternSlots: number[] = [],
 ): Enemy {
   const hpScale = 1 + (stageNumber - 1) * 0.45;
   const scoreScale = 1 + (stageNumber - 1) * 0.5;
@@ -239,7 +239,7 @@ export function createEnemyFromDef(
     color: def.color,
     moveStyle: def.moveStyle,
     speed: def.speed,
-    forcedPatternSlot,
+    allowedPatternSlots: [...allowedPatternSlots],
     x,
     y,
     vx: -def.speed,

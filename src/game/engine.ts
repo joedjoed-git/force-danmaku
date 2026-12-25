@@ -320,7 +320,7 @@ export class GameEngine {
         const sx = ev.spawnX + i * ev.spacingX;
         const sy = Math.max(50, Math.min(GAME_HEIGHT - 50, ev.spawnY + i * ev.spacingY));
         s.enemies.push(
-          createEnemyFromDef(s.nextEnemyId++, def, sx, sy, s.stageNumber, ev.patternSlot),
+          createEnemyFromDef(s.nextEnemyId++, def, sx, sy, s.stageNumber, ev.patternSlots),
         );
       }
     }
@@ -985,15 +985,17 @@ export class GameEngine {
 
     if (!canFire) return;
 
-    // 2) Execute custom editor patterns (forced slot from Level Editor, or cycle enabled slots)
+    // 2) Execute custom editor patterns (stage-configured slot list like [1,2] or [1,2,3,4])
     const bankPatterns = this.patternBank[e.kind] ?? [];
-    const forced =
-      e.forcedPatternSlot > 0
-        ? bankPatterns.filter((p) => p.slot === e.forcedPatternSlot && p.tracks.length > 0)
+    const allowed =
+      e.allowedPatternSlots.length > 0
+        ? e.allowedPatternSlots
+            .map((slot) => bankPatterns.find((p) => p.slot === slot && p.tracks.length > 0))
+            .filter((p): p is NonNullable<typeof p> => Boolean(p))
         : [];
     const activeList =
-      forced.length > 0
-        ? forced
+      allowed.length > 0
+        ? allowed
         : bankPatterns.filter((p) => p.enabled && p.tracks.length > 0);
 
     if (activeList.length > 0) {

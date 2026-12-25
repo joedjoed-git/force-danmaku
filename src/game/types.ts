@@ -148,7 +148,7 @@ export interface Enemy {
   color: string;
   moveStyle: 'straight' | 'sine' | 'hover_sine' | 'cruiser_weave' | 'boss_oscillate';
   speed: number;
-  forcedPatternSlot: number; // 0 = cycle enabled patterns, 1..4 = specific slot
+  allowedPatternSlots: number[]; // Empty = all enabled slots, e.g. [1, 2] or [1, 2, 3, 4]
   x: number;
   y: number;
   vx: number;
