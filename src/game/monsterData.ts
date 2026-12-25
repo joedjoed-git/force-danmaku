@@ -30,7 +30,7 @@ export interface MonsterDef {
   bossPhases: number; // Only used when role === 'boss' (>= 1)
 }
 
-const MONSTER_STORAGE_KEY = 'force_danmaku_monsters_v1';
+const MONSTER_STORAGE_KEY = 'force_danmaku_monsters_v2';
 
 export const MONSTER_SHAPES: { value: MonsterShape; label: string }[] = [
   { value: 'chevron', label: '화살촉 (Chevron)' },
@@ -110,7 +110,7 @@ export function createDefaultMonsters(): MonsterDef[] {
       role: 'boss',
       shape: 'boss_hex',
       color: '#e11d48',
-      radius: 56,
+      radius: Math.round(56 * 1.5),
       hp: 1150,
       score: 25000,
       moveStyle: 'boss_oscillate',

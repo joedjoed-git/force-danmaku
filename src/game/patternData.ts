@@ -33,7 +33,7 @@ export interface EnemyPattern {
 
 export type MonsterPatternBank = Record<string, EnemyPattern[]>;
 
-const STORAGE_KEY = 'force_danmaku_pattern_bank_v3';
+const STORAGE_KEY = 'force_danmaku_pattern_bank_v4';
 
 export function makeDefaultSlotsForMonster(
   slot1Tracks: BulletTrack[] = [],
@@ -133,36 +133,36 @@ export function createPresetTrack(
         name: '직선 조준탄',
         spawnFrame: 0,
         repeatCount: 1,
-        repeatInterval: 30,
+        repeatInterval: 40,
         angleStepDeg: 0,
         count: 1,
         spreadDeg: 0,
         aimAtPlayer: true,
         shape: 'orb',
         color: COLORS.enemyBulletMagenta,
-        radius: Math.round(6 * 1.5),
+        radius: Math.round(9 * 1.25),
         keyframes: [
           { frame: 0, dx: 0, dy: 0 },
-          { frame: 110, dx: -560, dy: 0 },
+          { frame: 220, dx: -560, dy: 0 },
         ],
       };
     case 'fan':
       return {
         id: makeTrackId(),
-        name: '5-Way 부채꼴',
+        name: '4-Way 부채꼴',
         spawnFrame: 0,
         repeatCount: 2,
-        repeatInterval: 35,
+        repeatInterval: 45,
         angleStepDeg: 0,
-        count: 5,
-        spreadDeg: 44,
+        count: 4,
+        spreadDeg: 42,
         aimAtPlayer: true,
         shape: 'needle',
         color: COLORS.enemyBulletAmber,
-        radius: Math.round(6 * 1.5),
+        radius: Math.round(9 * 1.25),
         keyframes: [
           { frame: 0, dx: 0, dy: 0 },
-          { frame: 100, dx: -520, dy: 0 },
+          { frame: 200, dx: -520, dy: 0 },
         ],
       };
     case 'ring':
@@ -171,17 +171,17 @@ export function createPresetTrack(
         name: '원형 탄막 링',
         spawnFrame: 0,
         repeatCount: 2,
-        repeatInterval: 45,
-        angleStepDeg: 15,
-        count: 12,
+        repeatInterval: 55,
+        angleStepDeg: 18,
+        count: 10,
         spreadDeg: 360,
         aimAtPlayer: false,
         shape: 'orb',
         color: COLORS.enemyBulletCyan,
-        radius: Math.round(5.5 * 1.5),
+        radius: Math.round(8 * 1.25),
         keyframes: [
           { frame: 0, dx: 0, dy: 0 },
-          { frame: 120, dx: -480, dy: 0 },
+          { frame: 240, dx: -480, dy: 0 },
         ],
       };
     case 'spiral':
@@ -189,18 +189,18 @@ export function createPresetTrack(
         id: makeTrackId(),
         name: '회전 나선탄',
         spawnFrame: 0,
-        repeatCount: 10,
-        repeatInterval: 10,
-        angleStepDeg: 16,
-        count: 4,
+        repeatCount: 8,
+        repeatInterval: 14,
+        angleStepDeg: 18,
+        count: 3,
         spreadDeg: 360,
         aimAtPlayer: false,
         shape: 'diamond',
         color: COLORS.enemyBulletViolet,
-        radius: Math.round(6 * 1.5),
+        radius: Math.round(9 * 1.25),
         keyframes: [
           { frame: 0, dx: 0, dy: 0 },
-          { frame: 130, dx: -520, dy: 0 },
+          { frame: 260, dx: -520, dy: 0 },
         ],
       };
     case 'wave':
@@ -209,20 +209,20 @@ export function createPresetTrack(
         name: 'S자 웨이브탄',
         spawnFrame: 0,
         repeatCount: 3,
-        repeatInterval: 20,
+        repeatInterval: 26,
         angleStepDeg: 0,
-        count: 3,
-        spreadDeg: 30,
+        count: 2,
+        spreadDeg: 26,
         aimAtPlayer: false,
         shape: 'orb',
         color: COLORS.enemyBulletLime,
-        radius: Math.round(6 * 1.5),
+        radius: Math.round(9 * 1.25),
         keyframes: [
           { frame: 0, dx: 0, dy: 0 },
-          { frame: 30, dx: -140, dy: -75 },
-          { frame: 65, dx: -300, dy: 75 },
-          { frame: 100, dx: -460, dy: -65 },
-          { frame: 135, dx: -620, dy: 0 },
+          { frame: 60, dx: -140, dy: -75 },
+          { frame: 130, dx: -300, dy: 75 },
+          { frame: 200, dx: -460, dy: -65 },
+          { frame: 270, dx: -620, dy: 0 },
         ],
       };
     case 'boomerang':
@@ -231,19 +231,19 @@ export function createPresetTrack(
         name: '부메랑 회귀탄',
         spawnFrame: 0,
         repeatCount: 2,
-        repeatInterval: 40,
+        repeatInterval: 50,
         angleStepDeg: 20,
-        count: 4,
-        spreadDeg: 90,
+        count: 3,
+        spreadDeg: 80,
         aimAtPlayer: false,
         shape: 'diamond',
         color: COLORS.enemyBulletMagenta,
-        radius: Math.round(6.5 * 1.5),
+        radius: Math.round(10 * 1.25),
         keyframes: [
           { frame: 0, dx: 0, dy: 0 },
-          { frame: 45, dx: -320, dy: -90 },
-          { frame: 85, dx: -410, dy: 30 },
-          { frame: 130, dx: -140, dy: 120 },
+          { frame: 90, dx: -320, dy: -90 },
+          { frame: 170, dx: -410, dy: 30 },
+          { frame: 260, dx: -140, dy: 120 },
         ],
       };
   }
@@ -254,17 +254,17 @@ export function createDefaultPatternBank(): MonsterPatternBank {
     ...createPresetTrack('spiral'),
     name: '역회전 교차 나선',
     angleStepDeg: -18,
-    repeatCount: 12,
-    repeatInterval: 9,
+    repeatCount: 10,
+    repeatInterval: 12,
     color: COLORS.enemyBulletMagenta,
   };
   const bossPat4TrackB = {
     ...createPresetTrack('ring'),
     name: '전방위 압박 링',
-    spawnFrame: 30,
-    count: 16,
+    spawnFrame: 35,
+    count: 13,
     repeatCount: 3,
-    repeatInterval: 45,
+    repeatInterval: 55,
     color: COLORS.enemyBulletCyan,
   };
 
@@ -273,9 +273,9 @@ export function createDefaultPatternBank(): MonsterPatternBank {
     turret: makeDefaultSlotsForMonster([
       {
         ...createPresetTrack('fan'),
-        name: '3-Way 조준탄',
-        count: 3,
-        spreadDeg: 24,
+        name: '2-Way 조준탄',
+        count: 2,
+        spreadDeg: 22,
         repeatCount: 1,
       },
     ]),
@@ -283,23 +283,23 @@ export function createDefaultPatternBank(): MonsterPatternBank {
     cruiser: makeDefaultSlotsForMonster([createPresetTrack('spiral')], [createPresetTrack('wave')]),
     boss: makeDefaultSlotsForMonster(
       // Boss Pattern 1: Spiral + Aimed Fan
-      [createPresetTrack('spiral'), { ...createPresetTrack('fan'), spawnFrame: 45, repeatCount: 1 }],
+      [createPresetTrack('spiral'), { ...createPresetTrack('fan'), spawnFrame: 50, repeatCount: 1 }],
       // Boss Pattern 2: Ring + Boomerang
       [createPresetTrack('ring'), createPresetTrack('boomerang')],
-      // Boss Pattern 3: S-Wave Curtain + Fast Aimed Fan
+      // Boss Pattern 3: S-Wave Curtain + Aimed Needles
       [
         createPresetTrack('wave'),
         {
           ...createPresetTrack('fan'),
-          name: '고속 조준침',
-          spawnFrame: 35,
-          count: 5,
+          name: '조준침 연사',
+          spawnFrame: 40,
+          count: 4,
           spreadDeg: 36,
           repeatCount: 2,
-          repeatInterval: 45,
+          repeatInterval: 55,
         },
       ],
-      // Boss Pattern 4: Reverse Cross Spiral + 16-Way Ring
+      // Boss Pattern 4: Reverse Cross Spiral + 13-Way Ring
       [bossPat4TrackA, bossPat4TrackB],
     ),
   };

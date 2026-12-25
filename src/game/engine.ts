@@ -1024,20 +1024,21 @@ export class GameEngine {
 
     if (e.role === 'boss') {
       e.patternStep++;
-      e.fireTimer = 0.18;
+      e.fireTimer = 0.24;
+      const bossArms = 4 + Math.max(0, this.state.stageNumber - 1);
       fireCrossSpiral(
         bullets,
         e.x - 18,
         e.y,
-        5,
+        bossArms,
         e.patternStep * 0.23,
-        235,
-        Math.round(6 * 1.5),
+        118,
+        Math.round(9 * 1.25),
         COLORS.enemyBulletMagenta,
         COLORS.enemyBulletCyan,
       );
     } else {
-      e.fireTimer = 1.4;
+      e.fireTimer = 1.5;
       fireAimedFan(
         bullets,
         e.x - 10,
@@ -1046,8 +1047,8 @@ export class GameEngine {
         py,
         1,
         0,
-        260,
-        Math.round(5.5 * 1.5),
+        130,
+        Math.round(8 * 1.25),
         COLORS.enemyBulletMagenta,
         'orb',
       );
@@ -1061,7 +1062,13 @@ export class GameEngine {
     px: number,
     py: number,
   ): void {
-    const count = Math.max(1, Math.round(track.count));
+    // Stage 2, 3+ escalates Boss bullet volume progressively (+30% per stage!)
+    let count = Math.max(1, Math.round(track.count));
+    if (e.role === 'boss' && this.state.stageNumber >= 2) {
+      const stageBoost = 1 + (this.state.stageNumber - 1) * 0.3;
+      const boosted = Math.round(count * stageBoost);
+      count = Math.min(36, Math.max(count + (this.state.stageNumber - 1), boosted));
+    }
     const spreadRad = (track.spreadDeg * Math.PI) / 180;
     const stepRad = (track.angleStepDeg * Math.PI) / 180;
 

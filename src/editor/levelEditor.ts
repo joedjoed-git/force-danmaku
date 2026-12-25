@@ -828,7 +828,11 @@ export class LevelEditor {
             if (tr.keyframes.length === 0) continue;
             for (let r = 0; r < tr.repeatCount; r++) {
               if (e.patternFrame === tr.spawnFrame + r * Math.max(1, tr.repeatInterval)) {
-                const count = Math.max(1, Math.round(tr.count));
+                let count = Math.max(1, Math.round(tr.count));
+                if (e.role === 'boss' && st.stageNumber >= 2) {
+                  const boosted = Math.round(count * (1 + (st.stageNumber - 1) * 0.3));
+                  count = Math.min(36, Math.max(count + (st.stageNumber - 1), boosted));
+                }
                 const spreadRad = (tr.spreadDeg * Math.PI) / 180;
                 const stepRad = (tr.angleStepDeg * Math.PI) / 180;
                 let baseRot = r * stepRad;

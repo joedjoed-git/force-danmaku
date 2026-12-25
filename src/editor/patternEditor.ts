@@ -187,7 +187,7 @@ export class PatternEditor {
               </label>
               <label class="pe-field">
                 <span>크기(px)</span>
-                <input id="pe-mob-radius" class="pe-num" type="number" min="10" max="90" />
+                <input id="pe-mob-radius" class="pe-num" type="number" min="10" max="140" />
               </label>
               <label class="pe-field">
                 <span>이동 속도</span>
@@ -410,7 +410,7 @@ export class PatternEditor {
       this.getCurrentMonster().hp = Math.max(1, Math.round(Number((e.target as HTMLInputElement).value) || 50));
     });
     q<HTMLInputElement>('#pe-mob-radius').addEventListener('change', (e) => {
-      this.getCurrentMonster().radius = Math.max(10, Math.min(90, Math.round(Number((e.target as HTMLInputElement).value) || 20)));
+      this.getCurrentMonster().radius = Math.max(10, Math.min(140, Math.round(Number((e.target as HTMLInputElement).value) || 20)));
     });
     q<HTMLInputElement>('#pe-mob-speed').addEventListener('change', (e) => {
       this.getCurrentMonster().speed = Math.max(20, Math.min(600, Math.round(Number((e.target as HTMLInputElement).value) || 140)));
@@ -444,10 +444,10 @@ export class PatternEditor {
         aimAtPlayer: false,
         shape: 'orb',
         color: BULLET_COLORS[pat.tracks.length % BULLET_COLORS.length],
-        radius: 9,
+        radius: 11,
         keyframes: [
           { frame: 0, dx: 0, dy: 0 },
-          { frame: 90, dx: -420, dy: 0 },
+          { frame: 180, dx: -420, dy: 0 },
         ],
       };
       pat.tracks.push(track);
@@ -799,7 +799,7 @@ export class PatternEditor {
           </div>
         </div>
         <div class="pe-grid2">
-          <label class="pe-field"><span>크기(px)</span><input id="pe-in-radius" class="pe-num" type="number" min="4" max="28" step="1" value="${Math.round(tr.radius)}" /></label>
+          <label class="pe-field"><span>크기(px)</span><input id="pe-in-radius" class="pe-num" type="number" min="4" max="36" step="1" value="${Math.round(tr.radius)}" /></label>
           <label class="pe-field"><span>시작 프레임</span><input id="pe-in-spawn" class="pe-num" type="number" min="0" max="600" value="${tr.spawnFrame}" /></label>
           <label class="pe-field"><span>동시 발사 수</span><input id="pe-in-count" class="pe-num" type="number" min="1" max="36" value="${tr.count}" /></label>
           <label class="pe-field"><span>퍼짐 각도(°)</span><input id="pe-in-spread" class="pe-num" type="number" min="0" max="360" value="${tr.spreadDeg}" /></label>
@@ -851,7 +851,7 @@ export class PatternEditor {
       });
     });
 
-    bindNum('#pe-in-radius', (v) => (tr.radius = Math.max(4, Math.min(28, Math.round(v || 9)))));
+    bindNum('#pe-in-radius', (v) => (tr.radius = Math.max(4, Math.min(36, Math.round(v || 11)))));
     bindNum('#pe-in-spawn', (v) => (tr.spawnFrame = Math.max(0, Math.round(v || 0))));
     bindNum('#pe-in-count', (v) => (tr.count = Math.max(1, Math.min(36, Math.round(v || 1)))));
     bindNum('#pe-in-spread', (v) => (tr.spreadDeg = Math.max(0, Math.min(360, v || 0))));
