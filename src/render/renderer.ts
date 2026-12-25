@@ -573,52 +573,58 @@ export class GameRenderer {
 
   private drawEnemyBullet(b: EnemyBullet): void {
     const ctx = this.ctx;
+    const r = Math.round(b.radius);
     ctx.save();
-    ctx.translate(b.x, b.y);
+    ctx.translate(Math.round(b.x), Math.round(b.y));
 
     if (b.shape === 'needle') {
       const angle = Math.atan2(b.vy, b.vx);
       ctx.rotate(angle);
+      const tip = Math.round(r * 1.9);
+      const back = Math.round(r * 1.2);
+      const wing = Math.round(r * 0.85);
       ctx.fillStyle = b.color;
       ctx.beginPath();
-      ctx.moveTo(b.radius * 1.9, 0);
-      ctx.lineTo(-b.radius * 1.2, -b.radius * 0.85);
-      ctx.lineTo(-b.radius * 1.2, b.radius * 0.85);
+      ctx.moveTo(tip, 0);
+      ctx.lineTo(-back, -wing);
+      ctx.lineTo(-back, wing);
       ctx.closePath();
       ctx.fill();
 
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.moveTo(b.radius * 1.1, 0);
-      ctx.lineTo(-b.radius * 0.6, -b.radius * 0.4);
-      ctx.lineTo(-b.radius * 0.6, b.radius * 0.4);
+      ctx.moveTo(Math.round(r * 1.1), 0);
+      ctx.lineTo(-Math.round(r * 0.6), -Math.round(r * 0.4));
+      ctx.lineTo(-Math.round(r * 0.6), Math.round(r * 0.4));
       ctx.closePath();
       ctx.fill();
     } else if (b.shape === 'diamond') {
       ctx.rotate(b.age * 5);
+      const dy = Math.round(r * 1.35);
+      const dx = Math.round(r * 1.1);
       ctx.fillStyle = b.color;
       ctx.beginPath();
-      ctx.moveTo(0, -b.radius * 1.35);
-      ctx.lineTo(b.radius * 1.1, 0);
-      ctx.lineTo(0, b.radius * 1.35);
-      ctx.lineTo(-b.radius * 1.1, 0);
+      ctx.moveTo(0, -dy);
+      ctx.lineTo(dx, 0);
+      ctx.lineTo(0, dy);
+      ctx.lineTo(-dx, 0);
       ctx.closePath();
       ctx.fill();
 
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(0, 0, b.radius * 0.45, 0, Math.PI * 2);
+      ctx.arc(0, 0, Math.round(r * 0.45), 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // High-visibility CAVE orb: vivid rim + crisp white core
+      // High-visibility CAVE orb: vivid rim + crisp white core (integer pixel radii)
       ctx.fillStyle = b.color;
       ctx.beginPath();
-      ctx.arc(0, 0, b.radius * 1.25, 0, Math.PI * 2);
+      ctx.arc(0, 0, Math.round(r * 1.2), 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(0, 0, b.radius * 0.62, 0, Math.PI * 2);
+      ctx.arc(0, 0, Math.round(r * 0.6), 0, Math.PI * 2);
       ctx.fill();
     }
 

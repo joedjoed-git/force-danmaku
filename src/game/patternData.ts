@@ -33,7 +33,7 @@ export interface EnemyPattern {
 
 export type MonsterPatternBank = Record<string, EnemyPattern[]>;
 
-const STORAGE_KEY = 'force_danmaku_pattern_bank_v2';
+const STORAGE_KEY = 'force_danmaku_pattern_bank_v3';
 
 export function makeDefaultSlotsForMonster(
   slot1Tracks: BulletTrack[] = [],
@@ -62,7 +62,8 @@ export function makeTrackId(): string {
 
 /**
  * Evaluates a bullet's relative (dx, dy) position at `localFrame` along its keyframes,
- * rotated by `rotationRad`. Returns `null` if before frame 0 or past the despawn frame.
+ * rotated by `rotationRad`. Past the last keyframe, continues smoothly along the final
+ * segment's velocity until the bullet leaves the screen.
  */
 export function evaluatePathAtFrame(
   keyframes: PathKeyframe[],
@@ -72,18 +73,27 @@ export function evaluatePathAtFrame(
   if (keyframes.length === 0) return null;
   const first = keyframes[0];
   const last = keyframes[keyframes.length - 1];
-  if (localFrame < first.frame || localFrame > last.frame) {
+  if (localFrame < first.frame) {
     return null;
   }
 
   let rx = first.dx;
   let ry = first.dy;
-  let rvx = -1;
+  let rvx = -4;
   let rvy = 0;
 
   if (keyframes.length === 1) {
-    rx = first.dx;
+    const extra = localFrame - first.frame;
+    rx = first.dx + rvx * extra;
     ry = first.dy;
+  } else if (localFrame > last.frame) {
+    const prev = keyframes[keyframes.length - 2];
+    const span = Math.max(0.0001, last.frame - prev.frame);
+    rvx = (last.dx - prev.dx) / span;
+    rvy = (last.dy - prev.dy) / span;
+    const extra = localFrame - last.frame;
+    rx = last.dx + rvx * extra;
+    ry = last.dy + rvy * extra;
   } else {
     for (let i = 0; i < keyframes.length - 1; i++) {
       const a = keyframes[i];
@@ -130,7 +140,7 @@ export function createPresetTrack(
         aimAtPlayer: true,
         shape: 'orb',
         color: COLORS.enemyBulletMagenta,
-        radius: 6,
+        radius: Math.round(6 * 1.5),
         keyframes: [
           { frame: 0, dx: 0, dy: 0 },
           { frame: 110, dx: -560, dy: 0 },
@@ -149,7 +159,7 @@ export function createPresetTrack(
         aimAtPlayer: true,
         shape: 'needle',
         color: COLORS.enemyBulletAmber,
-        radius: 6,
+        radius: Math.round(6 * 1.5),
         keyframes: [
           { frame: 0, dx: 0, dy: 0 },
           { frame: 100, dx: -520, dy: 0 },
@@ -168,7 +178,7 @@ export function createPresetTrack(
         aimAtPlayer: false,
         shape: 'orb',
         color: COLORS.enemyBulletCyan,
-        radius: 5.5,
+        radius: Math.round(5.5 * 1.5),
         keyframes: [
           { frame: 0, dx: 0, dy: 0 },
           { frame: 120, dx: -480, dy: 0 },
@@ -187,7 +197,7 @@ export function createPresetTrack(
         aimAtPlayer: false,
         shape: 'diamond',
         color: COLORS.enemyBulletViolet,
-        radius: 6,
+        radius: Math.round(6 * 1.5),
         keyframes: [
           { frame: 0, dx: 0, dy: 0 },
           { frame: 130, dx: -520, dy: 0 },
@@ -206,7 +216,7 @@ export function createPresetTrack(
         aimAtPlayer: false,
         shape: 'orb',
         color: COLORS.enemyBulletLime,
-        radius: 6,
+        radius: Math.round(6 * 1.5),
         keyframes: [
           { frame: 0, dx: 0, dy: 0 },
           { frame: 30, dx: -140, dy: -75 },
@@ -228,7 +238,7 @@ export function createPresetTrack(
         aimAtPlayer: false,
         shape: 'diamond',
         color: COLORS.enemyBulletMagenta,
-        radius: 6.5,
+        radius: Math.round(6.5 * 1.5),
         keyframes: [
           { frame: 0, dx: 0, dy: 0 },
           { frame: 45, dx: -320, dy: -90 },

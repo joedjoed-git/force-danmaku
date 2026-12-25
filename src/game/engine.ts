@@ -1032,13 +1032,25 @@ export class GameEngine {
         5,
         e.patternStep * 0.23,
         235,
-        6,
+        Math.round(6 * 1.5),
         COLORS.enemyBulletMagenta,
         COLORS.enemyBulletCyan,
       );
     } else {
       e.fireTimer = 1.4;
-      fireAimedFan(bullets, e.x - 10, e.y, px, py, 1, 0, 260, 5.5, COLORS.enemyBulletMagenta, 'orb');
+      fireAimedFan(
+        bullets,
+        e.x - 10,
+        e.y,
+        px,
+        py,
+        1,
+        0,
+        260,
+        Math.round(5.5 * 1.5),
+        COLORS.enemyBulletMagenta,
+        'orb',
+      );
     }
   }
 
@@ -1081,7 +1093,7 @@ export class GameEngine {
         y: e.y + start.dy,
         vx: start.vx * 60,
         vy: start.vy * 60,
-        radius: track.radius,
+        radius: Math.round(track.radius),
         color: track.color,
         shape: track.shape,
         grazed: false,
@@ -1172,22 +1184,30 @@ export class GameEngine {
           b.pathMotion.localFrame,
           b.pathMotion.rotationRad,
         );
-        if (!pos) {
-          // Reached exact configured despawn frame & point!
-          this.spawnSpark(b.x, b.y, b.color, 1);
-          continue;
+        if (pos) {
+          b.x = b.pathMotion.originX + pos.dx;
+          b.y = b.pathMotion.originY + pos.dy;
+          b.vx = pos.vx * 60;
+          b.vy = pos.vy * 60;
+        } else {
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
         }
-        b.x = b.pathMotion.originX + pos.dx;
-        b.y = b.pathMotion.originY + pos.dy;
-        b.vx = pos.vx * 60;
-        b.vy = pos.vy * 60;
       } else {
         b.x += b.vx * dt;
         b.y += b.vy * dt;
       }
       b.age += dt;
 
-      if (b.x < -30 || b.x > GAME_WIDTH + 30 || b.y < -30 || b.y > GAME_HEIGHT + 30) {
+      // Stay alive until completely outside the screen (with generous margin for larger bullets)
+      const margin = Math.round(b.radius * 2) + 24;
+      if (
+        b.x < -margin ||
+        b.x > GAME_WIDTH + margin ||
+        b.y < -margin ||
+        b.y > GAME_HEIGHT + margin ||
+        b.age > 24
+      ) {
         continue;
       }
 

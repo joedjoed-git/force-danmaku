@@ -877,14 +877,16 @@ export class LevelEditor {
       if (b.pathMotion) {
         b.pathMotion.localFrame += 1;
         const pos = evaluatePathAtFrame(b.pathMotion.keyframes, b.pathMotion.localFrame, b.pathMotion.rotationRad);
-        if (!pos) continue;
-        b.x = b.pathMotion.originX + pos.dx;
-        b.y = b.pathMotion.originY + pos.dy;
+        if (pos) {
+          b.x = b.pathMotion.originX + pos.dx;
+          b.y = b.pathMotion.originY + pos.dy;
+        }
       } else {
         b.x += b.vx * dt;
         b.y += b.vy * dt;
       }
-      if (b.x < -30 || b.x > GAME_WIDTH + 30 || b.y < -30 || b.y > GAME_HEIGHT + 30) continue;
+      const margin = Math.round(b.radius * 2) + 24;
+      if (b.x < -margin || b.x > GAME_WIDTH + margin || b.y < -margin || b.y > GAME_HEIGHT + margin) continue;
       nextBullets.push(b);
     }
     this.simBullets = nextBullets;
