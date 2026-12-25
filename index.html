@@ -12,6 +12,7 @@
     <div id="app">
       <div class="stage-frame">
         <canvas id="game-canvas" width="1280" height="720"></canvas>
+        <button id="btn-open-editor" class="editor-launch-btn" type="button">⚙ 패턴 에디터</button>
         <div id="mobile-controls" class="mobile-controls" aria-label="모바일 조작 버튼">
           <button id="btn-force" class="m-btn m-btn-force" type="button">FORCE</button>
           <button id="btn-bomb" class="m-btn m-btn-bomb" type="button">0%</button>
@@ -29,6 +30,8 @@
         <span><kbd>M</kbd> 음소거</span>
       </div>
     </div>
+
+    <div id="pattern-editor" class="pattern-editor hidden"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

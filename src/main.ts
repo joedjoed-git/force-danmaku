@@ -1,4 +1,5 @@
 import './style.css';
+import { PatternEditor } from './editor/patternEditor';
 import { FIXED_DT } from './game/constants';
 import { GameEngine } from './game/engine';
 import { InputManager } from './game/input';
@@ -12,6 +13,32 @@ if (!canvas) {
 const engine = new GameEngine();
 const input = new InputManager(canvas);
 const renderer = new GameRenderer(canvas);
+
+const editorRoot = document.getElementById('pattern-editor');
+const btnOpenEditor = document.getElementById('btn-open-editor');
+let editorOpen = false;
+
+if (editorRoot) {
+  const editor = new PatternEditor(
+    editorRoot,
+    engine.patternBank,
+    (updatedBank) => {
+      engine.setPatternBank(updatedBank);
+    },
+    () => {
+      editorOpen = false;
+    },
+  );
+
+  btnOpenEditor?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    editorOpen = true;
+    if (engine.state.mode === 'playing') {
+      engine.state.mode = 'paused';
+    }
+    editor.open(engine.patternBank);
+  });
+}
 
 const btnBomb = document.getElementById('btn-bomb');
 const btnCharge = document.getElementById('btn-charge');
@@ -47,17 +74,20 @@ let accumulator = 0;
 function frame(now: number): void {
   const delta = Math.min(0.1, (now - lastTime) / 1000);
   lastTime = now;
-  accumulator += delta;
 
-  // Fixed-timestep simulation (60Hz) for deterministic bullet patterns
-  while (accumulator >= FIXED_DT) {
-    const polled = input.poll();
-    engine.update(FIXED_DT, polled);
-    accumulator -= FIXED_DT;
+  if (!editorOpen) {
+    accumulator += delta;
+    // Fixed-timestep simulation (60Hz) for deterministic bullet patterns
+    while (accumulator >= FIXED_DT) {
+      const polled = input.poll();
+      engine.update(FIXED_DT, polled);
+      accumulator -= FIXED_DT;
+    }
+
+    renderer.render(engine.state);
+    syncMobileButtons();
   }
 
-  renderer.render(engine.state);
-  syncMobileButtons();
   requestAnimationFrame(frame);
 }
 

@@ -1,5 +1,11 @@
 import { SoundEngine } from './audio';
 import { COLORS, FORCE_CONFIG, GAME_HEIGHT, GAME_WIDTH, getUpgradeCardRects, PLAYER_CONFIG } from './constants';
+import {
+  BulletTrack,
+  evaluatePathAtFrame,
+  loadPatternBank,
+  MonsterPatternBank,
+} from './patternData';
 import { fireAimedFan, fireCrossSpiral, fireRing } from './patterns';
 import { createEnemy, STAGE_EVENTS } from './stage';
 import { Enemy, GameState, InputState, Star, UpgradeId, UpgradeOption } from './types';
@@ -91,10 +97,16 @@ export function createInitialState(highScore = 0, muted = false): GameState {
 export class GameEngine {
   public state: GameState;
   public sound: SoundEngine;
+  public patternBank: MonsterPatternBank;
 
   constructor() {
     this.sound = new SoundEngine();
+    this.patternBank = loadPatternBank();
     this.state = createInitialState(0, false);
+  }
+
+  public setPatternBank(bank: MonsterPatternBank): void {
+    this.patternBank = bank;
   }
 
   public startNewGame(): void {
@@ -862,50 +874,24 @@ export class GameEngine {
   }
 
   private updateEnemyBehavior(e: Enemy, dt: number, px: number, py: number): void {
-    const bullets = this.state.enemyBullets;
-
+    // 1) Movement per monster kind
+    let canFire = false;
     if (e.kind === 'drone') {
       e.x += e.vx * dt;
       e.y = e.baseY + Math.sin(e.age * 4.2) * 55;
-      e.fireTimer -= dt;
-      if (e.fireTimer <= 0 && e.x < GAME_WIDTH - 40 && e.x > 160) {
-        e.fireTimer = 1.55;
-        fireAimedFan(bullets, e.x - 10, e.y, px, py, 1, 0, 270, 5.5, COLORS.enemyBulletMagenta, 'orb');
-      }
-      return;
-    }
-
-    if (e.kind === 'turret') {
+      canFire = e.x < GAME_WIDTH - 40 && e.x > 140;
+    } else if (e.kind === 'turret') {
       e.x += e.vx * dt;
-      e.fireTimer -= dt;
-      if (e.fireTimer <= 0 && e.x < GAME_WIDTH - 40 && e.x > 120) {
-        e.fireTimer = 1.35;
-        fireAimedFan(bullets, e.x - 12, e.y, px, py, 3, 0.36, 260, 6, COLORS.enemyBulletAmber, 'needle');
-      }
-      return;
-    }
-
-    if (e.kind === 'gunship') {
+      canFire = e.x < GAME_WIDTH - 40 && e.x > 120;
+    } else if (e.kind === 'gunship') {
       if (e.x > e.targetX) {
         e.x += e.vx * dt;
       } else {
         e.x -= 28 * dt;
         e.y = e.baseY + Math.sin(e.age * 2.2) * 42;
       }
-      e.fireTimer -= dt;
-      if (e.fireTimer <= 0 && e.x < GAME_WIDTH - 20) {
-        e.fireTimer = 1.15;
-        e.patternStep++;
-        if (e.patternStep % 2 === 0) {
-          fireAimedFan(bullets, e.x - 18, e.y, px, py, 5, 0.72, 275, 6, COLORS.enemyBulletCyan, 'needle');
-        } else {
-          fireRing(bullets, e.x, e.y, 10, e.age * 0.8, 210, 5.5, COLORS.enemyBulletMagenta, 'orb');
-        }
-      }
-      return;
-    }
-
-    if (e.kind === 'cruiser') {
+      canFire = e.x < GAME_WIDTH - 20;
+    } else if (e.kind === 'cruiser') {
       if (e.x > e.targetX) {
         e.x += e.vx * dt;
       } else {
@@ -914,68 +900,132 @@ export class GameEngine {
           e.x -= 90 * dt;
         }
       }
-      e.fireTimer -= dt;
-      if (e.fireTimer <= 0 && e.x < GAME_WIDTH - 30) {
-        e.fireTimer = 0.24;
-        e.patternStep++;
-        const angle = e.patternStep * 0.38;
-        fireRing(bullets, e.x - 10, e.y, 6, angle, 225, 6, COLORS.enemyBulletViolet, 'diamond');
-        if (e.patternStep % 7 === 0) {
-          fireAimedFan(bullets, e.x - 20, e.y, px, py, 5, 0.55, 310, 6, COLORS.enemyBulletAmber, 'needle');
-        }
-      }
-      return;
-    }
-
-    if (e.kind === 'boss') {
-      // Smooth entry into arena
+      canFire = e.x < GAME_WIDTH - 30;
+    } else if (e.kind === 'boss') {
       if (e.x > e.targetX) {
         e.x += (e.targetX - e.x) * Math.min(1, dt * 2.6);
       } else {
         e.y = GAME_HEIGHT / 2 + Math.sin(e.age * (e.phase === 0 ? 1.1 : 1.65)) * 175;
         e.x = e.targetX + Math.cos(e.age * 0.8) * 35;
       }
+      canFire = e.x <= e.targetX + 60;
+    }
 
-      e.fireTimer -= dt;
-      if (e.fireTimer <= 0 && e.x <= e.targetX + 60) {
-        e.patternStep++;
-        if (e.phase === 0) {
-          // Phase 1: Counter-rotating cross spiral + periodic aimed 5-way fan
-          e.fireTimer = 0.16;
-          fireCrossSpiral(
-            bullets,
-            e.x - 18,
-            e.y,
-            5,
-            e.patternStep * 0.23,
-            235,
-            6,
-            COLORS.enemyBulletMagenta,
-            COLORS.enemyBulletCyan,
-          );
-          if (e.patternStep % 9 === 0) {
-            fireAimedFan(bullets, e.x - 32, e.y, px, py, 5, 0.62, 315, 6.5, COLORS.enemyBulletAmber, 'needle');
-          }
-        } else {
-          // Phase 2: Dense CAVE-style curtain rings + dual wing aimed bursts
-          e.fireTimer = 0.22;
-          fireRing(
-            bullets,
-            e.x - 10,
-            e.y,
-            16,
-            e.patternStep * 0.19,
-            245,
-            5.8,
-            e.patternStep % 2 === 0 ? COLORS.enemyBulletMagenta : COLORS.enemyBulletViolet,
-            'orb',
-          );
-          if (e.patternStep % 5 === 0) {
-            fireAimedFan(bullets, e.x - 20, e.y - 44, px, py, 3, 0.34, 320, 6, COLORS.enemyBulletCyan, 'needle');
-            fireAimedFan(bullets, e.x - 20, e.y + 44, px, py, 3, 0.34, 320, 6, COLORS.enemyBulletCyan, 'needle');
+    if (!canFire) return;
+
+    // 2) Execute custom editor patterns if any enabled slot exists for this monster
+    const enabledPatterns = this.patternBank[e.kind].filter((p) => p.enabled && p.tracks.length > 0);
+    if (enabledPatterns.length > 0) {
+      const pattern = enabledPatterns[e.activePatternIdx % enabledPatterns.length];
+      for (const track of pattern.tracks) {
+        if (track.keyframes.length === 0) continue;
+        for (let r = 0; r < track.repeatCount; r++) {
+          const triggerFrame = track.spawnFrame + r * Math.max(1, track.repeatInterval);
+          if (e.patternFrame === triggerFrame) {
+            this.spawnPatternTrackBullets(e, track, r, px, py);
           }
         }
       }
+      e.patternFrame += 1;
+      if (e.patternFrame >= Math.max(15, pattern.loopFrames)) {
+        e.patternFrame = 0;
+        e.activePatternIdx = (e.activePatternIdx + 1) % enabledPatterns.length;
+      }
+      return;
+    }
+
+    // 3) Fallback default patterns if all slots are disabled
+    const bullets = this.state.enemyBullets;
+    e.fireTimer -= dt;
+    if (e.fireTimer > 0) return;
+
+    if (e.kind === 'drone') {
+      e.fireTimer = 1.55;
+      fireAimedFan(bullets, e.x - 10, e.y, px, py, 1, 0, 270, 5.5, COLORS.enemyBulletMagenta, 'orb');
+    } else if (e.kind === 'turret') {
+      e.fireTimer = 1.35;
+      fireAimedFan(bullets, e.x - 12, e.y, px, py, 3, 0.36, 260, 6, COLORS.enemyBulletAmber, 'needle');
+    } else if (e.kind === 'gunship') {
+      e.fireTimer = 1.15;
+      e.patternStep++;
+      if (e.patternStep % 2 === 0) {
+        fireAimedFan(bullets, e.x - 18, e.y, px, py, 5, 0.72, 275, 6, COLORS.enemyBulletCyan, 'needle');
+      } else {
+        fireRing(bullets, e.x, e.y, 10, e.age * 0.8, 210, 5.5, COLORS.enemyBulletMagenta, 'orb');
+      }
+    } else if (e.kind === 'cruiser') {
+      e.fireTimer = 0.24;
+      e.patternStep++;
+      fireRing(bullets, e.x - 10, e.y, 6, e.patternStep * 0.38, 225, 6, COLORS.enemyBulletViolet, 'diamond');
+    } else if (e.kind === 'boss') {
+      e.patternStep++;
+      e.fireTimer = 0.18;
+      fireCrossSpiral(
+        bullets,
+        e.x - 18,
+        e.y,
+        5,
+        e.patternStep * 0.23,
+        235,
+        6,
+        COLORS.enemyBulletMagenta,
+        COLORS.enemyBulletCyan,
+      );
+    }
+  }
+
+  private spawnPatternTrackBullets(
+    e: Enemy,
+    track: BulletTrack,
+    repeatIndex: number,
+    px: number,
+    py: number,
+  ): void {
+    const count = Math.max(1, Math.round(track.count));
+    const spreadRad = (track.spreadDeg * Math.PI) / 180;
+    const stepRad = (track.angleStepDeg * Math.PI) / 180;
+
+    // Base keyframes are authored assuming -X is "forward" (left).
+    // When aiming at player, rotate so -X aligns with (player - enemy).
+    let baseRot = repeatIndex * stepRad;
+    if (track.aimAtPlayer) {
+      const toPlayer = Math.atan2(py - e.y, px - e.x);
+      baseRot += toPlayer - Math.PI;
+    }
+
+    const isFullRing = track.spreadDeg >= 359;
+    for (let i = 0; i < count; i++) {
+      let offsetRad = 0;
+      if (count > 1) {
+        if (isFullRing) {
+          offsetRad = (i * Math.PI * 2) / count;
+        } else {
+          const t = i / (count - 1) - 0.5;
+          offsetRad = t * spreadRad;
+        }
+      }
+      const rot = baseRot + offsetRad;
+      const start = evaluatePathAtFrame(track.keyframes, 0, rot);
+      if (!start) continue;
+
+      this.state.enemyBullets.push({
+        x: e.x + start.dx,
+        y: e.y + start.dy,
+        vx: start.vx * 60,
+        vy: start.vy * 60,
+        radius: track.radius,
+        color: track.color,
+        shape: track.shape,
+        grazed: false,
+        age: 0,
+        pathMotion: {
+          originX: e.x,
+          originY: e.y,
+          rotationRad: rot,
+          localFrame: 0,
+          keyframes: track.keyframes,
+        },
+      });
     }
   }
 
@@ -1048,8 +1098,26 @@ export class GameEngine {
     const next = [];
 
     for (const b of s.enemyBullets) {
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
+      if (b.pathMotion) {
+        b.pathMotion.localFrame += 1;
+        const pos = evaluatePathAtFrame(
+          b.pathMotion.keyframes,
+          b.pathMotion.localFrame,
+          b.pathMotion.rotationRad,
+        );
+        if (!pos) {
+          // Reached exact configured despawn frame & point!
+          this.spawnSpark(b.x, b.y, b.color, 1);
+          continue;
+        }
+        b.x = b.pathMotion.originX + pos.dx;
+        b.y = b.pathMotion.originY + pos.dy;
+        b.vx = pos.vx * 60;
+        b.vy = pos.vy * 60;
+      } else {
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+      }
       b.age += dt;
 
       if (b.x < -30 || b.x > GAME_WIDTH + 30 || b.y < -30 || b.y > GAME_HEIGHT + 30) {

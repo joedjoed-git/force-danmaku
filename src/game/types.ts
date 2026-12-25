@@ -110,6 +110,14 @@ export interface WaveBeam {
   cancelsBullets: boolean;
 }
 
+export interface BulletPathMotion {
+  originX: number;
+  originY: number;
+  rotationRad: number;
+  localFrame: number;
+  keyframes: { frame: number; dx: number; dy: number }[];
+}
+
 export interface EnemyBullet {
   x: number;
   y: number;
@@ -120,6 +128,7 @@ export interface EnemyBullet {
   shape: BulletShape;
   grazed: boolean;
   age: number;
+  pathMotion?: BulletPathMotion;
 }
 
 export type EnemyKind = 'drone' | 'turret' | 'gunship' | 'cruiser' | 'boss';
@@ -139,6 +148,8 @@ export interface Enemy {
   age: number;
   fireTimer: number;
   patternStep: number;
+  patternFrame: number;
+  activePatternIdx: number;
   hitFlash: number;
   // Boss-specific
   phase: number;
