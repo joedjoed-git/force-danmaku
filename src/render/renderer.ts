@@ -1,8 +1,10 @@
 import { COLORS, FORCE_CONFIG, GAME_HEIGHT, GAME_WIDTH, getUpgradeCardRects, PLAYER_CONFIG } from '../game/constants';
 import { Enemy, EnemyBullet, GameState } from '../game/types';
+import { AssetStore } from './assets';
 
 export class GameRenderer {
   private ctx: CanvasRenderingContext2D;
+  private assets: AssetStore;
 
   constructor(canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d');
@@ -10,6 +12,7 @@ export class GameRenderer {
       throw new Error('Could not initialize 2D canvas context');
     }
     this.ctx = ctx;
+    this.assets = new AssetStore();
   }
 
   public render(state: GameState): void {
@@ -54,26 +57,44 @@ export class GameRenderer {
 
   private drawBackground(state: GameState): void {
     const ctx = this.ctx;
+    const bg = this.assets.getStageBackground(state.stageNumber);
 
-    // Subtle parallax cyber grid
-    const gridSize = 64;
-    const offsetX = -(state.scrollX % gridSize);
-    ctx.strokeStyle = COLORS.grid;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = offsetX; x < GAME_WIDTH; x += gridSize) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, GAME_HEIGHT);
-    }
-    for (let y = 0; y < GAME_HEIGHT; y += gridSize) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(GAME_WIDTH, y);
-    }
-    ctx.stroke();
+    if (bg) {
+      // Crisp nearest-neighbor pixel art scrolling background (Stage 1: Copper Twilight, Stage 2: Deep Night)
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      const scroll = Math.floor((state.scrollX * 0.45) % GAME_WIDTH);
+      ctx.drawImage(bg, -scroll, 0, GAME_WIDTH, GAME_HEIGHT);
+      ctx.drawImage(bg, GAME_WIDTH - scroll, 0, GAME_WIDTH, GAME_HEIGHT);
 
-    // Parallax starfield
+      // Subtle atmospheric dim so vivid danmaku bullets always stay 100% readable
+      ctx.fillStyle = state.stageNumber % 2 === 1 ? 'rgba(18, 8, 14, 0.22)' : 'rgba(4, 8, 20, 0.22)';
+      ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+      ctx.restore();
+    } else {
+      // Fallback subtle cyber grid while loading
+      const gridSize = 64;
+      const offsetX = -(state.scrollX % gridSize);
+      ctx.strokeStyle = COLORS.grid;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = offsetX; x < GAME_WIDTH; x += gridSize) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, GAME_HEIGHT);
+      }
+      for (let y = 0; y < GAME_HEIGHT; y += gridSize) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(GAME_WIDTH, y);
+      }
+      ctx.stroke();
+    }
+
+    // Parallax drifting embers / starlight motes
+    const isTwilight = state.stageNumber % 2 === 1;
     for (const star of state.stars) {
-      ctx.fillStyle = `rgba(226, 232, 240, ${star.alpha})`;
+      ctx.fillStyle = isTwilight
+        ? `rgba(253, 186, 116, ${star.alpha * 0.65})`
+        : `rgba(226, 232, 240, ${star.alpha * 0.75})`;
       ctx.fillRect(star.x, star.y, star.size, star.size);
     }
   }
@@ -90,39 +111,48 @@ export class GameRenderer {
     ctx.save();
     ctx.translate(p.x, p.y);
 
-    // Thruster flame
-    const flameLen = 12 + Math.random() * 10;
-    ctx.fillStyle = '#38bdf8';
-    ctx.beginPath();
-    ctx.moveTo(-16, -5);
-    ctx.lineTo(-16 - flameLen, 0);
-    ctx.lineTo(-16, 5);
-    ctx.closePath();
-    ctx.fill();
+    const witchSprite = this.assets.assets.playerWitch;
+    if (witchSprite) {
+      // Subtle floating bob & aether broom trail
+      const bobY = Math.sin(state.stageTime * 7) * 2;
+      const flameLen = 10 + Math.random() * 10;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.75)';
+      ctx.beginPath();
+      ctx.moveTo(-28, 6 + bobY);
+      ctx.lineTo(-28 - flameLen, 9 + bobY);
+      ctx.lineTo(-28, 12 + bobY);
+      ctx.closePath();
+      ctx.fill();
 
-    // Geometric fighter hull (sleek delta silhouette)
-    ctx.fillStyle = COLORS.playerHull;
-    ctx.strokeStyle = COLORS.playerTrim;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(22, 0);
-    ctx.lineTo(-10, -15);
-    ctx.lineTo(-16, -8);
-    ctx.lineTo(-12, 0);
-    ctx.lineTo(-16, 8);
-    ctx.lineTo(-10, 15);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+      ctx.imageSmoothingEnabled = false;
+      const drawW = 72;
+      const drawH = 54;
+      ctx.drawImage(witchSprite, -drawW * 0.5, -drawH * 0.54 + bobY, drawW, drawH);
+    } else {
+      // Fallback geometric fighter hull
+      const flameLen = 12 + Math.random() * 10;
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(-16, -5);
+      ctx.lineTo(-16 - flameLen, 0);
+      ctx.lineTo(-16, 5);
+      ctx.closePath();
+      ctx.fill();
 
-    // Cockpit canopy
-    ctx.fillStyle = '#0f172a';
-    ctx.beginPath();
-    ctx.moveTo(10, 0);
-    ctx.lineTo(-2, -4);
-    ctx.lineTo(-2, 4);
-    ctx.closePath();
-    ctx.fill();
+      ctx.fillStyle = COLORS.playerHull;
+      ctx.strokeStyle = COLORS.playerTrim;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(22, 0);
+      ctx.lineTo(-10, -15);
+      ctx.lineTo(-16, -8);
+      ctx.lineTo(-12, 0);
+      ctx.lineTo(-16, 8);
+      ctx.lineTo(-10, 15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
 
     // Charge aura + directional aim laser preview when holding Wave Cannon!
     if (p.isCharging && p.chargeTime > 0.04) {
