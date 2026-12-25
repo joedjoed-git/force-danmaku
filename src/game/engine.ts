@@ -72,8 +72,8 @@ export function createInitialState(highScore = 0, muted = false): GameState {
     },
     force: {
       active: false,
-      life: 0,
-      maxLife: 8,
+      hp: 0,
+      maxHp: 20,
       x: PLAYER_CONFIG.startX + FORCE_CONFIG.attachOffsetX,
       y: PLAYER_CONFIG.startY,
       vx: 0,
@@ -440,7 +440,7 @@ export class GameEngine {
     const muzzleY = p.y + sin * 18;
 
     const count = Math.min(this.balance.maxMultishot, Math.max(1, p.upgrades.multishot));
-    const radius = Math.round(5 * 1.5); // 1.5x enlarged PC bullet (8px)
+    const radius = Math.round(8 * 1.5); // 1.5x enlarged PC bullet (12px)
 
     if (count === 1) {
       bullets.push({
@@ -454,8 +454,8 @@ export class GameEngine {
         fromForce: false,
       });
     } else if (p.fireMode === 'focused') {
-      // Dense parallel linear stream (high single-target focus!)
-      const spacing = count >= 8 ? 5.2 : 6.4;
+      // Dense parallel linear stream (scales spacing cleanly up to 15 shots!)
+      const spacing = count >= 12 ? 4.4 : count >= 8 ? 5.2 : 6.4;
       const halfSpan = ((count - 1) * spacing) / 2;
       for (let i = 0; i < count; i++) {
         const offset = i * spacing - halfSpan;
@@ -471,8 +471,8 @@ export class GameEngine {
         });
       }
     } else {
-      // Symmetric fan spread (wide area coverage!)
-      const step = Math.min(0.095, 0.72 / Math.max(1, count - 1));
+      // Symmetric fan spread (wide area coverage up to 15 shots!)
+      const step = Math.min(0.095, 0.82 / Math.max(1, count - 1));
       const halfSpan = ((count - 1) * step) / 2;
       for (let i = 0; i < count; i++) {
         const angle = a + i * step - halfSpan;
@@ -519,7 +519,25 @@ export class GameEngine {
 
         if (dist < 30) {
           this.sound.pickup();
-          if (item.kind === 'gem' || p.upgrades.multishot >= this.balance.maxMultishot) {
+          if (item.kind === 'shield') {
+            const f = s.force;
+            const wasActive = f.active;
+            if (!f.active) {
+              f.state = 'attached_front';
+              f.x = p.x + FORCE_CONFIG.attachOffsetX;
+              f.y = p.y;
+            }
+            f.active = true;
+            f.maxHp = Math.max(1, this.balance.shieldMaxHp);
+            f.hp = f.maxHp;
+            this.spawnBurst(item.x, item.y, COLORS.forceCore, 16, 200);
+            this.addFloatingText(
+              p.x,
+              p.y - 36,
+              wasActive ? `SHIELD RECHARGED! (${f.hp})` : `SHIELD ON! (HP ${f.hp})`,
+              '#fbbf24',
+            );
+          } else if (item.kind === 'gem' || p.upgrades.multishot >= this.balance.maxMultishot) {
             const bonus = this.balance.gemBonusScore;
             s.score += bonus;
             this.spawnBurst(item.x, item.y, '#fbbf24', 18, 220);
@@ -580,7 +598,7 @@ export class GameEngine {
           y: drone.y,
           vx: Math.cos(targetAngle) * spd,
           vy: Math.sin(targetAngle) * spd,
-          radius: Math.round(4.5 * 1.5),
+          radius: Math.round(7 * 1.5),
           damage: 9.5,
           color: COLORS.bulletDrone,
           fromForce: false,
@@ -762,16 +780,6 @@ export class GameEngine {
 
     if (!f.active) return;
 
-    // Timed shield lifetime countdown -> vanishes when expired!
-    f.life -= dt;
-    if (f.life <= 0) {
-      f.active = false;
-      f.life = 0;
-      this.spawnBurst(f.x, f.y, COLORS.forceCore, 14, 170);
-      this.addFloatingText(f.x, f.y - 22, 'SHIELD EXPIRED', '#fbbf24');
-      return;
-    }
-
     f.angle += dt * (f.state === 'launching' ? 12 : 4.2);
     if (f.hitFlash > 0) f.hitFlash = Math.max(0, f.hitFlash - dt);
 
@@ -851,7 +859,7 @@ export class GameEngine {
         y: f.y + sin * 14,
         vx: cos * spd,
         vy: sin * spd,
-        radius: Math.round(5 * 1.5),
+        radius: Math.round(8 * 1.5),
         damage: 12,
         color: COLORS.bulletForce,
         fromForce: true,
@@ -859,8 +867,8 @@ export class GameEngine {
       if (f.state === 'floating' || f.state === 'launching') {
         const spread = 0.28;
         s.playerBullets.push(
-          { x: f.x, y: f.y, vx: Math.cos(aimAngle - spread) * 840, vy: Math.sin(aimAngle - spread) * 840, radius: Math.round(4 * 1.5), damage: 8, color: COLORS.bulletForce, fromForce: true },
-          { x: f.x, y: f.y, vx: Math.cos(aimAngle + spread) * 840, vy: Math.sin(aimAngle + spread) * 840, radius: Math.round(4 * 1.5), damage: 8, color: COLORS.bulletForce, fromForce: true },
+          { x: f.x, y: f.y, vx: Math.cos(aimAngle - spread) * 840, vy: Math.sin(aimAngle - spread) * 840, radius: Math.round(6 * 1.5), damage: 8, color: COLORS.bulletForce, fromForce: true },
+          { x: f.x, y: f.y, vx: Math.cos(aimAngle + spread) * 840, vy: Math.sin(aimAngle + spread) * 840, radius: Math.round(6 * 1.5), damage: 8, color: COLORS.bulletForce, fromForce: true },
         );
       }
     }
@@ -1197,31 +1205,18 @@ export class GameEngine {
             : this.balance.bombGainBoss;
       s.player.bombGauge = Math.min(100, s.player.bombGauge + baseBombGain * bombRateMult);
 
-      // Elite enemies drop a +SHOT item (or high-score GEM if already at max shot) AND grant timed Shield!
-      if (e.role === 'elite') {
-        if (this.balance.eliteDropsShotItem) {
-          const isMax = s.player.upgrades.multishot >= this.balance.maxMultishot;
-          s.pickups.push({
-            x: e.x,
-            y: e.y,
-            vx: -72,
-            vy: 0,
-            kind: isMax ? 'gem' : 'shot',
-            age: 0,
-          });
-        }
-        if (this.balance.shieldDurationSec > 0) {
-          const f = s.force;
-          if (!f.active) {
-            f.state = 'attached_front';
-            f.x = s.player.x + FORCE_CONFIG.attachOffsetX;
-            f.y = s.player.y;
-          }
-          f.active = true;
-          f.maxLife = this.balance.shieldDurationSec;
-          f.life = this.balance.shieldDurationSec;
-          this.addFloatingText(s.player.x, s.player.y - 46, `SHIELD +${this.balance.shieldDurationSec.toFixed(0)}s!`, '#fbbf24');
-        }
+      // Elite enemies drop ONE pickup item: either SHIELD item OR +SHOT (GEM if at max shot)!
+      if (e.role === 'elite' && this.balance.eliteDropsShotItem) {
+        const dropShield = this.balance.shieldMaxHp > 0 && Math.random() < 0.5;
+        const isMax = s.player.upgrades.multishot >= this.balance.maxMultishot;
+        s.pickups.push({
+          x: e.x,
+          y: e.y,
+          vx: -72,
+          vy: 0,
+          kind: dropShield ? 'shield' : isMax ? 'gem' : 'shot',
+          age: 0,
+        });
       }
 
       s.chain += 1;
@@ -1305,7 +1300,7 @@ export class GameEngine {
         continue;
       }
 
-      // 1) Timed Shield / Force Pod physical bullet block (only when active!)
+      // 1) HP-based Shield physical bullet block (decrements HP on each hit; breaks at 0!)
       if (f.active) {
         const fdx = b.x - f.x;
         const fdy = b.y - f.y;
@@ -1313,9 +1308,16 @@ export class GameEngine {
         if (fdx * fdx + fdy * fdy <= fr * fr) {
           f.hitFlash = 0.08;
           f.blockedCount += 1;
+          f.hp -= 1;
           s.score += 30;
           this.sound.forceBlock();
           this.spawnSpark(b.x, b.y, COLORS.forceCore, 3);
+          if (f.hp <= 0) {
+            f.active = false;
+            f.hp = 0;
+            this.spawnBurst(f.x, f.y, COLORS.forceCore, 18, 220);
+            this.addFloatingText(f.x, f.y - 24, 'SHIELD BROKEN!', '#f43f5e');
+          }
           continue;
         }
       }

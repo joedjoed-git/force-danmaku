@@ -31,7 +31,7 @@ export interface PickupItem {
   y: number;
   vx: number;
   vy: number;
-  kind: 'shot' | 'gem';
+  kind: 'shot' | 'gem' | 'shield';
   age: number;
 }
 
@@ -89,8 +89,8 @@ export interface Player {
 
 export interface ForcePod {
   active: boolean;
-  life: number;
-  maxLife: number;
+  hp: number;
+  maxHp: number;
   x: number;
   y: number;
   vx: number;

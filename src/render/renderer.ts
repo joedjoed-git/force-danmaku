@@ -177,7 +177,33 @@ export class GameRenderer {
       ctx.translate(Math.round(item.x), Math.round(item.y));
       ctx.scale(pulse, pulse);
 
-      if (item.kind === 'gem') {
+      if (item.kind === 'shield') {
+        // Shield pickup badge (amber-gold hexagon!)
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.32)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 20, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#d97706';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI) / 3 - Math.PI / 2;
+          const rx = Math.cos(a) * 14;
+          const ry = Math.sin(a) * 14;
+          if (i === 0) ctx.moveTo(rx, ry);
+          else ctx.lineTo(rx, ry);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = '800 8px ui-monospace, SFMono-Regular, Consolas, monospace';
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.fillText('SHD', 0, 3);
+      } else if (item.kind === 'gem') {
         // High-score faceted GEM pickup (golden-emerald sparkle!)
         ctx.fillStyle = 'rgba(251, 191, 36, 0.32)';
         ctx.beginPath();
@@ -245,10 +271,7 @@ export class GameRenderer {
     const p = state.player;
     if (!f.active) return;
 
-    // Flicker warning during final 2 seconds before shield expires
-    if (f.life < 2.0 && Math.floor(f.life * 14) % 2 === 0) {
-      return;
-    }
+    const hpRatio = Math.max(0, Math.min(1, f.hp / Math.max(1, f.maxHp)));
 
     // Tether line when attached or recalling
     if (f.state === 'attached_front' || f.state === 'attached_rear' || f.state === 'recalling') {
@@ -263,21 +286,20 @@ export class GameRenderer {
     ctx.save();
     ctx.translate(f.x, f.y);
 
-    // Energy shield dome (blocks bullets!)
+    // Energy shield dome (blocks bullets, loses HP per hit!)
     ctx.fillStyle = f.hitFlash > 0 ? 'rgba(255, 255, 255, 0.45)' : COLORS.forceShield;
-    ctx.strokeStyle = f.hitFlash > 0 ? '#ffffff' : COLORS.forceCore;
+    ctx.strokeStyle = f.hitFlash > 0 ? '#ffffff' : hpRatio <= 0.25 ? '#f43f5e' : COLORS.forceCore;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(0, 0, FORCE_CONFIG.radius, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Remaining lifetime arc around the timed shield!
-    const lifeRatio = Math.max(0, Math.min(1, f.life / Math.max(0.1, f.maxLife)));
-    ctx.strokeStyle = '#fef08a';
+    // Remaining HP durability arc around the shield!
+    ctx.strokeStyle = hpRatio <= 0.25 ? '#f43f5e' : hpRatio <= 0.5 ? '#fb923c' : '#fef08a';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(0, 0, FORCE_CONFIG.radius + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lifeRatio);
+    ctx.arc(0, 0, FORCE_CONFIG.radius + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * hpRatio);
     ctx.stroke();
 
     // Rotating crystalline hexagon inside Shield
@@ -787,11 +809,11 @@ export class GameRenderer {
     ctx.strokeRect(bombBarX, bombBarY, bombBarW, bombBarH);
 
     if (state.force.active) {
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillText(`SHIELD ${state.force.life.toFixed(1)}s (BLOCK ${state.force.blockedCount})`, GAME_WIDTH - 22, 90);
+      ctx.fillStyle = state.force.hp <= Math.ceil(state.force.maxHp * 0.25) ? '#fda4af' : '#fbbf24';
+      ctx.fillText(`SHIELD HP ${state.force.hp}/${state.force.maxHp}`, GAME_WIDTH - 22, 90);
     } else {
       ctx.fillStyle = '#64748b';
-      ctx.fillText('SHIELD: NONE (엘리트 처치 시 생성)', GAME_WIDTH - 22, 90);
+      ctx.fillText('SHIELD: NONE (SHD 아이템 획득 시 생성)', GAME_WIDTH - 22, 90);
     }
 
     // Bottom-left: Fire Mode indicator (Spread vs Focused Linear)

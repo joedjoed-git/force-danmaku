@@ -60,9 +60,9 @@ export class BalanceModal {
           <div class="pe-section">
             <div class="pe-section-head"><span>PC 성장 &amp; 봄(Bomb) 충전 규칙</span></div>
             <div class="pe-grid2">
-              <label class="pe-field"><span>PC 최대 발사체 수량</span><input id="bal-max-shot" class="pe-num" type="number" min="1" max="20" step="1" /></label>
-              <label class="pe-check pe-field-check"><input id="bal-elite-drop" type="checkbox" /> 엘리트 처치 시 +S/보석 드롭</label>
-              <label class="pe-field"><span>엘리트 쉴드 수명(초)</span><input id="bal-shield-dur" class="pe-num" type="number" min="0" max="30" step="0.5" /></label>
+              <label class="pe-field"><span>PC 최대 발사체 수량</span><input id="bal-max-shot" class="pe-num" type="number" min="1" max="30" step="1" /></label>
+              <label class="pe-check pe-field-check"><input id="bal-elite-drop" type="checkbox" /> 엘리트 처치 시 +S/SHD 드롭</label>
+              <label class="pe-field"><span>쉴드 내구도(피격 횟수)</span><input id="bal-shield-hp" class="pe-num" type="number" min="0" max="100" step="1" /></label>
               <label class="pe-field"><span>보석(GEM) 점수</span><input id="bal-gem-score" class="pe-num" type="number" min="500" max="100000" step="500" /></label>
               <label class="pe-field"><span>봄 자연 충전 (%/초)</span><input id="bal-bomb-passive" class="pe-num" type="number" min="0" max="10" step="0.1" /></label>
               <label class="pe-field"><span>일반몹 처치 봄 충전(%)</span><input id="bal-bomb-n" class="pe-num" type="number" min="0" max="100" step="1" /></label>
@@ -115,7 +115,7 @@ export class BalanceModal {
     this.q('#bal-size-scale').value = String(c.enemyBulletSizeScale);
     this.q('#bal-max-shot').value = String(c.maxMultishot);
     this.q('#bal-elite-drop').checked = c.eliteDropsShotItem;
-    this.q('#bal-shield-dur').value = String(c.shieldDurationSec);
+    this.q('#bal-shield-hp').value = String(c.shieldMaxHp);
     this.q('#bal-gem-score').value = String(c.gemBonusScore);
     this.q('#bal-bomb-passive').value = String(c.bombPassiveRate);
     this.q('#bal-bomb-n').value = String(c.bombGainNormal);
@@ -139,9 +139,9 @@ export class BalanceModal {
       bossBulletBoostPerStage: num('#bal-boss-boost', 0.3, 0, 2),
       enemyBulletSpeedScale: num('#bal-spd-scale', 1.0, 0.2, 3),
       enemyBulletSizeScale: num('#bal-size-scale', 1.0, 0.5, 3),
-      maxMultishot: Math.round(num('#bal-max-shot', 10, 1, 20)),
+      maxMultishot: Math.round(num('#bal-max-shot', 15, 1, 30)),
       eliteDropsShotItem: this.q('#bal-elite-drop').checked,
-      shieldDurationSec: num('#bal-shield-dur', 8.0, 0, 30),
+      shieldMaxHp: Math.round(num('#bal-shield-hp', 20, 0, 100)),
       gemBonusScore: Math.round(num('#bal-gem-score', 10000, 500, 100000)),
       bombPassiveRate: num('#bal-bomb-passive', 1.2, 0, 10),
       bombGainNormal: Math.round(num('#bal-bomb-n', 5, 0, 100)),

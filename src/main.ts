@@ -261,13 +261,13 @@ function syncFrontEndUI(): void {
   } else if (mode === 'gameover') {
     uiGameOverStats.textContent = `STAGE ${s.stageNumber} · SCORE ${s.score} · GRAZE ${s.graze}`;
   } else if (mode === 'clear') {
-    uiEndingStats.textContent = `FINAL SCORE ${s.score}  |  GRAZE ${s.graze}  |  SHOT ${s.player.upgrades.multishot}/10  |  DRONE ${s.player.upgrades.drones}`;
+    uiEndingStats.textContent = `FINAL SCORE ${s.score}  |  GRAZE ${s.graze}  |  SHOT ${s.player.upgrades.multishot}/${engine.balance.maxMultishot}  |  DRONE ${s.player.upgrades.drones}`;
   }
 
   const p = s.player;
   if (btnForce) {
     if (s.force.active) {
-      btnForce.textContent = `${Math.ceil(s.force.life)}s`;
+      btnForce.textContent = `HP${s.force.hp}`;
       btnForce.classList.remove('cooldown');
     } else {
       btnForce.textContent = 'SHLD';

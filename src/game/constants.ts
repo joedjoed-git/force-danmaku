@@ -11,7 +11,7 @@ export const PLAYER_CONFIG = {
   grazeRadius: 26,
   visualRadius: 18,
   fireInterval: 0.068, // Rapid arcade fire
-  maxMultishot: 10, // Maximum player projectile count
+  maxMultishot: 15, // Maximum player projectile count (1.5x of 10)
   bombPassiveRate: 1.2, // Slow natural bomb recharge (% per second)
   invulnDuration: 2.4,
   startingLives: 3,

@@ -11,9 +11,9 @@ export interface BalanceConfig {
   bossBulletBoostPerStage: number; // e.g. 0.3 = +30% per stage from Stage 2+
   enemyBulletSpeedScale: number; // Global multiplier on enemy bullet speed (default 1.0)
   enemyBulletSizeScale: number; // Global multiplier on enemy bullet radius (default 1.0, rounded px)
-  maxMultishot: number; // Max player projectile count (default 10)
-  eliteDropsShotItem: boolean; // Whether elite enemies drop +SHOT / GEM item
-  shieldDurationSec: number; // Timed shield duration granted on Elite kill (default 8s)
+  maxMultishot: number; // Max player projectile count (default 15)
+  eliteDropsShotItem: boolean; // Whether elite enemies drop +SHOT/GEM or SHIELD item
+  shieldMaxHp: number; // Hit-based Shield durability (default 20 hits)
   gemBonusScore: number; // Score awarded by GEM pickup when at max shot (default 10000)
   bombPassiveRate: number; // Natural bomb recharge % per sec (default 1.2)
   bombGainNormal: number; // Bomb % gained on normal kill (default 5)
@@ -21,7 +21,7 @@ export interface BalanceConfig {
   bombGainBoss: number; // Bomb % gained on boss phase/kill (default 20)
 }
 
-const BALANCE_STORAGE_KEY = 'force_danmaku_balance_v1';
+const BALANCE_STORAGE_KEY = 'force_danmaku_balance_v2';
 
 export function createDefaultBalance(): BalanceConfig {
   return {
@@ -35,9 +35,9 @@ export function createDefaultBalance(): BalanceConfig {
     bossBulletBoostPerStage: 0.3,
     enemyBulletSpeedScale: 1.0,
     enemyBulletSizeScale: 1.0,
-    maxMultishot: 10,
+    maxMultishot: 15,
     eliteDropsShotItem: true,
-    shieldDurationSec: 8.0,
+    shieldMaxHp: 20,
     gemBonusScore: 10000,
     bombPassiveRate: 1.2,
     bombGainNormal: 5,
