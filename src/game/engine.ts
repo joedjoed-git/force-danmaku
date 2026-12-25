@@ -1,5 +1,5 @@
 import { SoundEngine } from './audio';
-import { COLORS, FORCE_CONFIG, GAME_HEIGHT, GAME_WIDTH, getUpgradeCardRects, PLAYER_CONFIG } from './constants';
+import { COLORS, FORCE_CONFIG, GAME_HEIGHT, GAME_WIDTH, getUpgradeCardRects, MAX_STAGES, PLAYER_CONFIG } from './constants';
 import { loadMonsters, MonsterDef } from './monsterData';
 import {
   BulletTrack,
@@ -1185,7 +1185,13 @@ export class GameEngine {
       if (e.role === 'boss') {
         this.cancelAllEnemyBullets(150);
         this.addShake(0.75, 15);
-        this.enterUpgradeSelection();
+        if (s.stageNumber >= MAX_STAGES) {
+          // Final Stage 10 Cleared -> Game Ending!
+          this.sound.victoryFanfare();
+          s.mode = 'clear';
+        } else {
+          this.enterUpgradeSelection();
+        }
       } else if (isLarge) {
         this.addShake(0.22, 6);
       }

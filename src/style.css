@@ -221,7 +221,38 @@ body.touch-mode #game-canvas {
 }
 
 .fe-stage-card {
+  width: min(94%, 580px);
+  max-height: 86%;
+  overflow-y: auto;
+}
+
+.fe-ending-card {
   width: min(94%, 520px);
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+.fe-ending-title {
+  color: #fde68a;
+  text-shadow: 0 0 22px rgba(251, 191, 36, 0.4);
+}
+
+.fe-ending-story {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #e2e8f0;
+  margin: 4px 0;
+}
+
+.fe-ending-stats {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: #7dd3fc;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid #1e293b;
+  width: 100%;
 }
 
 .fe-badge {

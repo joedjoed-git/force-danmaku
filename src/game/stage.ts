@@ -1,6 +1,18 @@
-import { GAME_HEIGHT, GAME_WIDTH } from './constants';
-import { MonsterDef } from './monsterData';
+import { GAME_HEIGHT, GAME_WIDTH, MAX_STAGES } from './constants';
+import { MonsterDef, MonsterRole } from './monsterData';
 import { Enemy } from './types';
+
+export function getStageHpMultiplier(role: MonsterRole, stageNumber: number): number {
+  const clamped = Math.max(1, Math.min(MAX_STAGES, stageNumber));
+  const t = (clamped - 1) / (MAX_STAGES - 1); // 0.0 at Stage 1 -> 1.0 at Stage 10
+  if (role === 'normal') {
+    return 1.5 + 0.45 * t; // 1.50x -> 1.95x (< 2.0x)
+  }
+  if (role === 'elite') {
+    return 3.0 + 1.8 * t; // 3.00x -> 4.80x (< 5.0x)
+  }
+  return 10.0 + 9.5 * t; // 10.0x -> 19.5x (< 20.0x)
+}
 
 export interface StageSpawnEvent {
   id: string;
@@ -22,7 +34,7 @@ export interface StageDef {
   events: StageSpawnEvent[];
 }
 
-const STAGE_STORAGE_KEY = 'force_danmaku_stages_v3';
+const STAGE_STORAGE_KEY = 'force_danmaku_stages_v4';
 
 export function makeEventId(): string {
   return `ev_${Math.random().toString(36).slice(2, 8)}`;
@@ -184,6 +196,116 @@ export function createDefaultStages(): StageDef[] {
         ev(29.5, 'boss', GAME_HEIGHT / 2, 1, 0, [1, 2, 3, 4], GAME_WIDTH + 100),
       ],
     },
+    {
+      stageNumber: 6,
+      name: 'STAGE 6 — 밤의 황동 회랑',
+      durationSec: 42,
+      events: [
+        ev(0.8, 'gunship', 200, 1, 0, [1, 2]),
+        ev(0.8, 'gunship', 520, 1, 0, [2, 1]),
+        ev(3.8, 'drone', 180, 5, 45, [1]),
+        ev(7.0, 'cruiser', 240, 1, 0, [1, 2]),
+        ev(7.0, 'cruiser', 480, 1, 0, [2, 1]),
+        ev(11.5, 'turret', 130, 1, 0, [1]),
+        ev(11.5, 'turret', 590, 1, 0, [1]),
+        ev(14.0, 'gunship', 360, 1, 0, [1, 2]),
+        ev(17.2, 'cruiser', 200, 1, 0, [1, 2]),
+        ev(17.2, 'cruiser', 520, 1, 0, [1, 2]),
+        ev(21.0, 'drone', 240, 5, 44, [1]),
+        ev(23.8, 'gunship', 220, 1, 0, [1, 2]),
+        ev(23.8, 'gunship', 500, 1, 0, [2]),
+        warn(27.2),
+        ev(29.6, 'boss', GAME_HEIGHT / 2, 1, 0, [1, 2, 3, 4], GAME_WIDTH + 100),
+      ],
+    },
+    {
+      stageNumber: 7,
+      name: 'STAGE 7 — 붉은 황혼의 경계',
+      durationSec: 42,
+      events: [
+        ev(0.8, 'cruiser', 360, 1, 0, [1, 2]),
+        ev(2.5, 'drone', 150, 5, 46, [1]),
+        ev(5.5, 'gunship', 180, 1, 0, [1, 2]),
+        ev(5.5, 'gunship', 540, 1, 0, [1, 2]),
+        ev(9.5, 'cruiser', 220, 1, 0, [1, 2]),
+        ev(9.5, 'cruiser', 500, 1, 0, [2, 1]),
+        ev(14.0, 'turret', 160, 1, 0, [1]),
+        ev(14.0, 'turret', 360, 1, 0, [1]),
+        ev(14.0, 'turret', 560, 1, 0, [1]),
+        ev(17.5, 'gunship', 240, 1, 0, [1, 2]),
+        ev(17.5, 'gunship', 480, 1, 0, [1, 2]),
+        ev(21.0, 'cruiser', 360, 1, 0, [1, 2]),
+        ev(23.5, 'drone', 520, 5, -45, [1]),
+        warn(27.2),
+        ev(29.6, 'boss', GAME_HEIGHT / 2, 1, 0, [1, 2, 3, 4], GAME_WIDTH + 100),
+      ],
+    },
+    {
+      stageNumber: 8,
+      name: 'STAGE 8 — 심야의 마녀 함대',
+      durationSec: 42,
+      events: [
+        ev(0.8, 'cruiser', 200, 1, 0, [1, 2]),
+        ev(0.8, 'cruiser', 520, 1, 0, [2, 1]),
+        ev(4.2, 'gunship', 180, 1, 0, [1, 2]),
+        ev(4.2, 'gunship', 360, 1, 0, [2]),
+        ev(4.2, 'gunship', 540, 1, 0, [1, 2]),
+        ev(8.5, 'drone', 200, 6, 44, [1]),
+        ev(12.0, 'cruiser', 360, 1, 0, [1, 2]),
+        ev(15.2, 'cruiser', 200, 1, 0, [1, 2]),
+        ev(15.2, 'cruiser', 520, 1, 0, [1, 2]),
+        ev(19.5, 'turret', 140, 1, 0, [1]),
+        ev(19.5, 'turret', 580, 1, 0, [1]),
+        ev(22.0, 'gunship', 240, 1, 0, [1, 2]),
+        ev(22.0, 'gunship', 480, 1, 0, [1, 2]),
+        warn(27.2),
+        ev(29.6, 'boss', GAME_HEIGHT / 2, 1, 0, [1, 2, 3, 4], GAME_WIDTH + 100),
+      ],
+    },
+    {
+      stageNumber: 9,
+      name: 'STAGE 9 — 붕괴 직전의 중간계',
+      durationSec: 44,
+      events: [
+        ev(0.8, 'gunship', 160, 1, 0, [1, 2]),
+        ev(0.8, 'gunship', 360, 1, 0, [2]),
+        ev(0.8, 'gunship', 560, 1, 0, [1, 2]),
+        ev(4.5, 'cruiser', 220, 1, 0, [1, 2]),
+        ev(4.5, 'cruiser', 500, 1, 0, [2, 1]),
+        ev(9.0, 'drone', 180, 6, 46, [1]),
+        ev(12.5, 'cruiser', 180, 1, 0, [1, 2]),
+        ev(12.5, 'cruiser', 360, 1, 0, [2, 1]),
+        ev(12.5, 'cruiser', 540, 1, 0, [1, 2]),
+        ev(18.0, 'gunship', 220, 1, 0, [1, 2]),
+        ev(18.0, 'gunship', 500, 1, 0, [1, 2]),
+        ev(21.5, 'turret', 140, 1, 0, [1]),
+        ev(21.5, 'turret', 580, 1, 0, [1]),
+        ev(23.5, 'drone', 520, 5, -45, [1]),
+        warn(27.5),
+        ev(30.0, 'boss', GAME_HEIGHT / 2, 1, 0, [1, 2, 3, 4], GAME_WIDTH + 100),
+      ],
+    },
+    {
+      stageNumber: 10,
+      name: 'FINAL STAGE 10 — 상·하계 충돌점',
+      durationSec: 46,
+      events: [
+        ev(0.8, 'cruiser', 200, 1, 0, [1, 2]),
+        ev(0.8, 'cruiser', 520, 1, 0, [2, 1]),
+        ev(4.5, 'gunship', 160, 1, 0, [1, 2]),
+        ev(4.5, 'gunship', 360, 1, 0, [2]),
+        ev(4.5, 'gunship', 560, 1, 0, [1, 2]),
+        ev(9.0, 'cruiser', 360, 1, 0, [1, 2]),
+        ev(12.0, 'drone', 180, 6, 46, [1]),
+        ev(15.5, 'cruiser', 220, 1, 0, [1, 2]),
+        ev(15.5, 'cruiser', 500, 1, 0, [2, 1]),
+        ev(20.0, 'gunship', 200, 1, 0, [1, 2]),
+        ev(20.0, 'gunship', 520, 1, 0, [1, 2]),
+        ev(23.5, 'cruiser', 360, 1, 0, [1, 2]),
+        warn(28.0),
+        ev(30.6, 'boss', GAME_HEIGHT / 2, 1, 0, [1, 2, 3, 4], GAME_WIDTH + 100),
+      ],
+    },
   ];
 }
 
@@ -221,8 +343,8 @@ export function createEnemyFromDef(
   stageNumber = 1,
   allowedPatternSlots: number[] = [],
 ): Enemy {
-  const hpScale = 1 + (stageNumber - 1) * 0.45;
-  const scoreScale = 1 + (stageNumber - 1) * 0.5;
+  const hpScale = getStageHpMultiplier(def.role, stageNumber);
+  const scoreScale = 1 + (stageNumber - 1) * 0.4;
   const baseHp = Math.max(1, Math.round(def.hp * hpScale));
   const phases = def.role === 'boss' ? Math.max(1, def.bossPhases) : 1;
   const phaseHp: number[] = [];

@@ -118,4 +118,11 @@ export class SoundEngine {
     this.tone(660, 990, 0.09, 'sine', 0.09);
     setTimeout(() => this.tone(990, 1320, 0.12, 'sine', 0.08), 70);
   }
+
+  public victoryFanfare(): void {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((n, idx) => {
+      setTimeout(() => this.tone(n, n * 1.01, 0.28, 'triangle', 0.11), idx * 130);
+    });
+  }
 }

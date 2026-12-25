@@ -1,6 +1,7 @@
 import './style.css';
 import { LevelEditor } from './editor/levelEditor';
 import { PatternEditor } from './editor/patternEditor';
+import { getStageHpMultiplier } from './game/stage';
 import { FIXED_DT } from './game/constants';
 import { GameEngine } from './game/engine';
 import { InputManager } from './game/input';
@@ -24,6 +25,8 @@ const uiPauseStage = document.getElementById('ui-pause-stage')!;
 const uiOptions = document.getElementById('ui-options')!;
 const uiGameOver = document.getElementById('ui-gameover')!;
 const uiGameOverStats = document.getElementById('ui-gameover-stats')!;
+const uiEnding = document.getElementById('ui-ending')!;
+const uiEndingStats = document.getElementById('ui-ending-stats')!;
 const btnInGameMenu = document.getElementById('btn-ingame-menu')!;
 
 const optVolume = document.getElementById('opt-volume') as HTMLInputElement;
@@ -38,12 +41,12 @@ let editorOpen = false;
 function renderStageSelectGrid(): void {
   stageGrid.innerHTML = engine.stages
     .map((st) => {
-      const hpMult = (1 + (st.stageNumber - 1) * 0.45).toFixed(2);
+      const bossMult = getStageHpMultiplier('boss', st.stageNumber).toFixed(1);
       const count = st.events.filter((e) => e.type === 'spawn').length;
       return `
         <button class="fe-stage-btn" data-stage="${st.stageNumber}" type="button">
           <span class="fe-st-num">${st.name}</span>
-          <span class="fe-st-desc">웨이브 ${count}개 · HP ${hpMult}x</span>
+          <span class="fe-st-desc">웨이브 ${count}개 · 보스 HP ${bossMult}x</span>
         </button>
       `;
     })
@@ -193,13 +196,23 @@ document.getElementById('btn-options-close')?.addEventListener('click', () => {
   activeSubScreen = 'none';
 });
 
-// Game Over buttons
+// Game Over & Ending buttons
 document.getElementById('btn-gameover-restart')?.addEventListener('click', () => {
   activeSubScreen = 'none';
   engine.restartCurrentStage();
 });
 
 document.getElementById('btn-gameover-title')?.addEventListener('click', () => {
+  activeSubScreen = 'none';
+  engine.returnToTitle();
+});
+
+document.getElementById('btn-ending-replay')?.addEventListener('click', () => {
+  activeSubScreen = 'none';
+  engine.startNewGame(1);
+});
+
+document.getElementById('btn-ending-title')?.addEventListener('click', () => {
   activeSubScreen = 'none';
   engine.returnToTitle();
 });
@@ -217,6 +230,7 @@ function syncFrontEndUI(): void {
   uiPause.classList.toggle('hidden', mode !== 'paused' || activeSubScreen !== 'none');
   uiOptions.classList.toggle('hidden', activeSubScreen !== 'options');
   uiGameOver.classList.toggle('hidden', mode !== 'gameover');
+  uiEnding.classList.toggle('hidden', mode !== 'clear');
   btnInGameMenu.classList.toggle('hidden', mode !== 'playing');
 
   if (mobileControls) {
@@ -227,6 +241,8 @@ function syncFrontEndUI(): void {
     uiPauseStage.textContent = `STAGE ${s.stageNumber}`;
   } else if (mode === 'gameover') {
     uiGameOverStats.textContent = `STAGE ${s.stageNumber} · SCORE ${s.score} · GRAZE ${s.graze}`;
+  } else if (mode === 'clear') {
+    uiEndingStats.textContent = `FINAL SCORE ${s.score}  |  GRAZE ${s.graze}  |  SHOT ${s.player.upgrades.multishot}/10  |  DRONE ${s.player.upgrades.drones}`;
   }
 
   const p = s.player;
