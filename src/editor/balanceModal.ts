@@ -141,7 +141,7 @@ export class BalanceModal {
       enemyBulletSizeScale: num('#bal-size-scale', 1.0, 0.5, 3),
       maxMultishot: Math.round(num('#bal-max-shot', 15, 1, 30)),
       eliteDropsShotItem: this.q('#bal-elite-drop').checked,
-      shieldMaxHp: Math.round(num('#bal-shield-hp', 20, 0, 100)),
+      shieldMaxHp: Math.round(num('#bal-shield-hp', 6, 0, 100)),
       gemBonusScore: Math.round(num('#bal-gem-score', 10000, 500, 100000)),
       bombPassiveRate: num('#bal-bomb-passive', 1.2, 0, 10),
       bombGainNormal: Math.round(num('#bal-bomb-n', 5, 0, 100)),

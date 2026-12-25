@@ -34,6 +34,7 @@ export class GameRenderer {
     this.drawWaveBeams(state);
     this.drawPlayerBullets(state);
     this.drawEnemies(state);
+    this.drawBossDeathSeq(state);
     this.drawPickups(state);
     this.drawForcePod(state);
     this.drawOrbitDrones(state);
@@ -43,6 +44,12 @@ export class GameRenderer {
     this.drawEnemyBullets(state);
     this.drawParticles(state);
     this.drawFloatingTexts(state);
+
+    // Final boss explosion white flash overlay
+    if (state.bossDeathSeq && state.bossDeathSeq.flashAlpha > 0) {
+      ctx.fillStyle = `rgba(255, 250, 240, ${state.bossDeathSeq.flashAlpha})`;
+      ctx.fillRect(-40, -40, GAME_WIDTH + 80, GAME_HEIGHT + 80);
+    }
 
     ctx.restore();
 
@@ -164,6 +171,46 @@ export class GameRenderer {
     ctx.fillStyle = COLORS.playerCore;
     ctx.beginPath();
     ctx.arc(0, 0, PLAYER_CONFIG.hitboxRadius * 0.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  private drawBossDeathSeq(state: GameState): void {
+    const seq = state.bossDeathSeq;
+    if (!seq || seq.finalBlastDone) return;
+
+    const ctx = this.ctx;
+    const jitter = 6 + (seq.timer / 1.75) * 10;
+    const jx = (Math.random() - 0.5) * jitter * 2;
+    const jy = (Math.random() - 0.5) * jitter * 2;
+    const r = seq.radius;
+    const flash = Math.floor(seq.timer * 24) % 2 === 0;
+
+    ctx.save();
+    ctx.translate(seq.x + jx, seq.y + jy);
+    ctx.rotate((Math.random() - 0.5) * 0.14);
+
+    // Shaking dying Boss hull flickering white/crimson before final blast
+    ctx.fillStyle = flash ? '#ffffff' : '#1e293b';
+    ctx.strokeStyle = flash ? '#fef08a' : seq.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.96, 0);
+    ctx.lineTo(-r * 0.28, -r * 0.86);
+    ctx.lineTo(r * 0.78, -r * 0.6);
+    ctx.lineTo(r * 0.54, 0);
+    ctx.lineTo(r * 0.78, r * 0.6);
+    ctx.lineTo(-r * 0.28, r * 0.86);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Overloading glowing core expanding right before detonation
+    const coreScale = 0.28 + (seq.timer / 1.75) * 0.55;
+    ctx.fillStyle = flash ? '#ffffff' : '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(-r * 0.14, 0, r * coreScale, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();

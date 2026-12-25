@@ -221,6 +221,18 @@ export interface BombWave {
   maxLife: number;
 }
 
+export interface BossDeathSeq {
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  timer: number;
+  duration: number;
+  nextPopTimer: number;
+  finalBlastDone: boolean;
+  flashAlpha: number;
+}
+
 export interface GameState {
   mode: GameMode;
   stageNumber: number;
@@ -235,6 +247,8 @@ export interface GameState {
   shakeIntensity: number;
   warningTimer: number;
   bossSpawned: boolean;
+  bossDeathSeq: BossDeathSeq | null;
+  eliteDropToggle: boolean;
   stageEventIndex: number;
   nextEnemyId: number;
   muted: boolean;

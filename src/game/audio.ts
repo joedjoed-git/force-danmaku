@@ -125,4 +125,16 @@ export class SoundEngine {
       setTimeout(() => this.tone(n, n * 1.01, 0.28, 'triangle', 0.11), idx * 130);
     });
   }
+
+  public bossDeathPop(): void {
+    const pitch = 190 + Math.random() * 110;
+    this.tone(pitch, 52, 0.14, 'sawtooth', 0.11);
+    this.tone(pitch * 1.6, 80, 0.09, 'square', 0.06);
+  }
+
+  public bossFinalExplosion(): void {
+    this.tone(140, 26, 0.85, 'sawtooth', 0.22);
+    this.tone(240, 42, 0.72, 'square', 0.14);
+    this.tone(95, 22, 0.95, 'triangle', 0.18);
+  }
 }

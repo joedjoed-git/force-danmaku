@@ -21,7 +21,7 @@ export interface BalanceConfig {
   bombGainBoss: number; // Bomb % gained on boss phase/kill (default 20)
 }
 
-const BALANCE_STORAGE_KEY = 'force_danmaku_balance_v2';
+const BALANCE_STORAGE_KEY = 'force_danmaku_balance_v3';
 
 export function createDefaultBalance(): BalanceConfig {
   return {
@@ -37,7 +37,7 @@ export function createDefaultBalance(): BalanceConfig {
     enemyBulletSizeScale: 1.0,
     maxMultishot: 15,
     eliteDropsShotItem: true,
-    shieldMaxHp: 20,
+    shieldMaxHp: 6,
     gemBonusScore: 10000,
     bombPassiveRate: 1.2,
     bombGainNormal: 5,

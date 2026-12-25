@@ -42,6 +42,8 @@ export function createInitialState(highScore = 0, muted = false): GameState {
     shakeIntensity: 0,
     warningTimer: 0,
     bossSpawned: false,
+    bossDeathSeq: null,
+    eliteDropToggle: false,
     stageEventIndex: 0,
     nextEnemyId: 1,
     muted,
@@ -73,7 +75,7 @@ export function createInitialState(highScore = 0, muted = false): GameState {
     force: {
       active: false,
       hp: 0,
-      maxHp: 20,
+      maxHp: 6,
       x: PLAYER_CONFIG.startX + FORCE_CONFIG.attachOffsetX,
       y: PLAYER_CONFIG.startY,
       vx: 0,
@@ -280,6 +282,7 @@ export class GameEngine {
     this.updatePlayerBullets(dt);
     this.updateWaveBeams(dt);
     this.updateEnemies(dt);
+    this.updateBossDeathSeq(dt);
     this.updatePickups(dt);
     this.updateEnemyBullets(dt);
     this.updateBombWaves(dt);
@@ -1205,9 +1208,10 @@ export class GameEngine {
             : this.balance.bombGainBoss;
       s.player.bombGauge = Math.min(100, s.player.bombGauge + baseBombGain * bombRateMult);
 
-      // Elite enemies drop ONE pickup item: either SHIELD item OR +SHOT (GEM if at max shot)!
+      // Elite enemies alternate deterministically: +SHOT (or GEM at max) -> SHIELD -> +SHOT -> SHIELD!
       if (e.role === 'elite' && this.balance.eliteDropsShotItem) {
-        const dropShield = this.balance.shieldMaxHp > 0 && Math.random() < 0.5;
+        const dropShield = this.balance.shieldMaxHp > 0 && s.eliteDropToggle;
+        s.eliteDropToggle = !s.eliteDropToggle;
         const isMax = s.player.upgrades.multishot >= this.balance.maxMultishot;
         s.pickups.push({
           x: e.x,
@@ -1225,22 +1229,88 @@ export class GameEngine {
       s.score += gained;
 
       const isLarge = e.role === 'elite' || e.role === 'boss';
-      this.sound.enemyDestroy(isLarge);
-      this.spawnBurst(e.x, e.y, isLarge ? '#fbbf24' : '#38bdf8', isLarge ? 36 : 16, isLarge ? 320 : 210);
       this.addFloatingText(e.x, e.y - 14, `+${gained}`, '#e0f2fe');
 
       if (e.role === 'boss') {
+        // Start dramatic multi-pop + final blast Boss death sequence!
         this.cancelAllEnemyBullets(150);
-        this.addShake(0.75, 15);
-        if (s.stageNumber >= this.balance.maxStages) {
-          // Final Stage Cleared -> Game Ending!
-          this.sound.victoryFanfare();
-          s.mode = 'clear';
-        } else {
-          this.enterUpgradeSelection();
+        s.player.invulnTimer = Math.max(s.player.invulnTimer, 3.0);
+        this.sound.bossDeathPop();
+        this.addShake(0.35, 9);
+        s.bossDeathSeq = {
+          x: e.x,
+          y: e.y,
+          radius: e.radius,
+          color: e.color,
+          timer: 0,
+          duration: 2.45,
+          nextPopTimer: 0.14,
+          finalBlastDone: false,
+          flashAlpha: 0,
+        };
+      } else {
+        this.sound.enemyDestroy(isLarge);
+        this.spawnBurst(e.x, e.y, isLarge ? '#fbbf24' : '#38bdf8', isLarge ? 36 : 16, isLarge ? 320 : 210);
+        if (isLarge) {
+          this.addShake(0.22, 6);
         }
-      } else if (isLarge) {
-        this.addShake(0.22, 6);
+      }
+    }
+  }
+
+  private updateBossDeathSeq(dt: number): void {
+    const s = this.state;
+    const seq = s.bossDeathSeq;
+    if (!seq) return;
+
+    seq.timer += dt;
+    if (seq.flashAlpha > 0) {
+      seq.flashAlpha = Math.max(0, seq.flashAlpha - dt * 1.45);
+    }
+
+    // Phase 1 (0.0s ~ 1.75s): "펑! 펑! 펑! 펑!" rapid chain explosions across Boss hull
+    if (!seq.finalBlastDone) {
+      seq.nextPopTimer -= dt;
+      if (seq.nextPopTimer <= 0 && seq.timer < 1.72) {
+        const progress = seq.timer / 1.72;
+        seq.nextPopTimer = Math.max(0.08, 0.2 - progress * 0.1);
+        const angle = Math.random() * Math.PI * 2;
+        const dist = Math.random() * seq.radius * 0.92;
+        const px = seq.x + Math.cos(angle) * dist;
+        const py = seq.y + Math.sin(angle) * dist;
+        const popColor = Math.random() < 0.5 ? '#fbbf24' : '#f43f5e';
+        this.spawnBurst(px, py, popColor, 18, 260);
+        this.sound.bossDeathPop();
+        this.addShake(0.18, 7 + progress * 5);
+      }
+
+      // Phase 2 (1.75s): "콰과광!!" massive core detonation + shockwave + white flash
+      if (seq.timer >= 1.75) {
+        seq.finalBlastDone = true;
+        seq.flashAlpha = 0.85;
+        this.sound.bossFinalExplosion();
+        this.addShake(0.65, 18);
+        this.spawnBurst(seq.x, seq.y, '#ffffff', 42, 460);
+        this.spawnBurst(seq.x, seq.y, '#fbbf24', 38, 380);
+        this.spawnBurst(seq.x, seq.y, seq.color, 32, 320);
+
+        // Dual expanding shockwave rings
+        s.bombWaves.push(
+          { x: seq.x, y: seq.y, radius: 18, maxRadius: 560, life: 0.55, maxLife: 0.55 },
+          { x: seq.x, y: seq.y, radius: 10, maxRadius: 360, life: 0.42, maxLife: 0.42 },
+        );
+        this.addFloatingText(seq.x, seq.y - 30, 'TARGET DESTROYED!', '#fde047');
+      }
+    }
+
+    // Phase 3 (2.45s): Sequence complete -> open Upgrade Menu or Stage 10 Ending!
+    if (seq.timer >= seq.duration) {
+      s.bossDeathSeq = null;
+      if (s.stageNumber >= this.balance.maxStages) {
+        this.sound.victoryFanfare();
+        s.mode = 'clear';
+      } else {
+        this.enterUpgradeSelection();
       }
     }
   }
