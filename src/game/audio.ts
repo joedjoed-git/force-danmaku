@@ -1,9 +1,10 @@
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   public muted = false;
+  public volume = 0.8; // 0.0 ~ 1.0
 
   private ensureContext(): AudioContext | null {
-    if (this.muted) return null;
+    if (this.muted || this.volume <= 0.001) return null;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
@@ -33,7 +34,8 @@ export class SoundEngine {
     osc.frequency.setValueAtTime(freq, now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
 
-    gain.gain.setValueAtTime(volume, now);
+    const finalVol = Math.max(0.001, volume * this.volume);
+    gain.gain.setValueAtTime(finalVol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     osc.connect(gain);

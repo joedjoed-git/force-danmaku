@@ -8,7 +8,7 @@ import {
 } from './patternData';
 import { fireAimedFan, fireCrossSpiral, fireRing } from './patterns';
 import { createEnemy, STAGE_EVENTS } from './stage';
-import { Enemy, GameState, InputState, Star, UpgradeId, UpgradeOption } from './types';
+import { Enemy, GameSettings, GameState, InputState, Star, UpgradeId, UpgradeOption } from './types';
 
 function createStars(): Star[] {
   const stars: Star[] = [];
@@ -98,42 +98,93 @@ export class GameEngine {
   public state: GameState;
   public sound: SoundEngine;
   public patternBank: MonsterPatternBank;
+  public settings: GameSettings;
+  private startStageNumber = 1;
 
   constructor() {
     this.sound = new SoundEngine();
     this.patternBank = loadPatternBank();
-    this.state = createInitialState(0, false);
+    this.settings = this.loadSettings();
+    this.sound.muted = this.settings.muted;
+    this.sound.volume = this.settings.volume / 100;
+    this.state = createInitialState(0, this.settings.muted);
+  }
+
+  private loadSettings(): GameSettings {
+    try {
+      const raw = localStorage.getItem('force_danmaku_settings_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<GameSettings>;
+        return {
+          volume: typeof parsed.volume === 'number' ? Math.max(0, Math.min(100, parsed.volume)) : 80,
+          muted: Boolean(parsed.muted),
+          screenShake: parsed.screenShake !== false,
+        };
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return { volume: 80, muted: false, screenShake: true };
+  }
+
+  public updateSettings(next: Partial<GameSettings>): void {
+    this.settings = { ...this.settings, ...next };
+    this.sound.muted = this.settings.muted;
+    this.sound.volume = this.settings.volume / 100;
+    this.state.muted = this.settings.muted;
+    try {
+      localStorage.setItem('force_danmaku_settings_v1', JSON.stringify(this.settings));
+    } catch {
+      // Ignore storage errors
+    }
   }
 
   public setPatternBank(bank: MonsterPatternBank): void {
     this.patternBank = bank;
   }
 
-  public startNewGame(): void {
+  public startNewGame(stageNumber = 1): void {
+    this.startStageNumber = Math.max(1, stageNumber);
     const hs = Math.max(this.state.highScore, this.state.score);
-    const muted = this.state.muted;
-    this.state = createInitialState(hs, muted);
+    this.state = createInitialState(hs, this.settings.muted);
+    this.state.stageNumber = this.startStageNumber;
     this.state.mode = 'playing';
+    this.state.player.chargeCooldown = 0.25;
+    this.addFloatingText(GAME_WIDTH * 0.5, GAME_HEIGHT * 0.36, `STAGE ${this.startStageNumber} START!`, '#38bdf8');
+  }
+
+  public restartCurrentStage(): void {
+    this.startNewGame(this.state.stageNumber);
+  }
+
+  public returnToTitle(): void {
+    const hs = Math.max(this.state.highScore, this.state.score);
+    this.state = createInitialState(hs, this.settings.muted);
+    this.state.mode = 'title';
+  }
+
+  public togglePause(): void {
+    if (this.state.mode === 'playing') {
+      this.state.mode = 'paused';
+    } else if (this.state.mode === 'paused') {
+      this.state.mode = 'playing';
+    }
   }
 
   public update(dt: number, input: InputState): void {
     const s = this.state;
 
     if (input.muteJustPressed) {
-      s.muted = !s.muted;
-      this.sound.muted = s.muted;
+      this.updateSettings({ muted: !this.settings.muted });
     }
 
     // Background stars always scroll smoothly
     this.updateStars(dt, s.mode === 'playing' ? 1 : 0.35);
 
     if (s.mode === 'title') {
+      s.scrollX += 45 * dt;
       s.player.aimX = input.mouseX;
       s.player.aimY = input.mouseY;
-      if (input.confirmJustPressed) {
-        this.startNewGame();
-        this.state.player.chargeCooldown = 0.25;
-      }
       return;
     }
 
@@ -141,7 +192,7 @@ export class GameEngine {
       if (input.pauseJustPressed) {
         s.mode = 'playing';
       } else if (input.restartJustPressed) {
-        this.startNewGame();
+        this.restartCurrentStage();
       }
       return;
     }
@@ -159,9 +210,8 @@ export class GameEngine {
       s.player.aimX = input.mouseX;
       s.player.aimY = input.mouseY;
       this.updateParticles(dt);
-      if (input.restartJustPressed || input.confirmJustPressed) {
-        this.startNewGame();
-        this.state.player.chargeCooldown = 0.25;
+      if (input.restartJustPressed) {
+        this.restartCurrentStage();
       }
       return;
     }
@@ -172,7 +222,7 @@ export class GameEngine {
       return;
     }
     if (input.restartJustPressed) {
-      this.startNewGame();
+      this.restartCurrentStage();
       return;
     }
 
@@ -1286,6 +1336,7 @@ export class GameEngine {
   }
 
   private addShake(duration: number, intensity: number): void {
+    if (!this.settings.screenShake) return;
     this.state.shakeTimer = Math.max(this.state.shakeTimer, duration);
     this.state.shakeIntensity = Math.max(this.state.shakeIntensity, intensity);
   }

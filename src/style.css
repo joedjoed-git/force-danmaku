@@ -164,27 +164,235 @@ body.touch-mode #game-canvas {
   }
 }
 
-/* Pattern Editor Launch Button */
-.editor-launch-btn {
+/* In-game Menu Button & Front-end UI Overlays */
+.hidden {
+  display: none !important;
+}
+
+.ingame-menu-btn {
   position: absolute;
   top: 8px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 12;
-  padding: 4px 10px;
+  z-index: 15;
+  padding: 4px 11px;
   border-radius: 999px;
-  border: 1px solid rgba(56, 189, 248, 0.45);
-  background: rgba(15, 23, 42, 0.78);
-  color: #7dd3fc;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(15, 23, 42, 0.72);
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
   backdrop-filter: blur(4px);
 }
 
-.editor-launch-btn:hover {
-  background: rgba(14, 165, 233, 0.25);
+.ingame-menu-btn:hover {
+  border-color: #38bdf8;
   color: #ffffff;
+  background: rgba(14, 165, 233, 0.25);
+}
+
+.fe-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: rgba(5, 7, 14, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  cursor: default;
+}
+
+.fe-card {
+  width: min(92%, 380px);
+  padding: 24px 24px 22px;
+  border-radius: 10px;
+  background: rgba(11, 17, 32, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.fe-stage-card {
+  width: min(94%, 520px);
+}
+
+.fe-badge {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #38bdf8;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(14, 165, 233, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.fe-logo {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: clamp(22px, 3.6vw, 34px);
+  font-weight: 800;
+  color: #f8fafc;
+  letter-spacing: 0.05em;
+  text-shadow: 0 0 24px rgba(56, 189, 248, 0.35);
+}
+
+.fe-heading {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 24px;
+  font-weight: 800;
+  color: #f8fafc;
+  letter-spacing: 0.04em;
+}
+
+.fe-danger-text {
+  color: #f43f5e;
+}
+
+.fe-sub {
+  font-size: 12px;
+  color: #94a3b8;
+  line-height: 1.4;
+}
+
+.fe-menu {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.fe-btn {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #111827;
+  color: #e2e8f0;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+
+.fe-btn:hover {
+  background: #1e293b;
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.fe-btn:active {
+  transform: scale(0.98);
+}
+
+.fe-btn-primary {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.fe-btn-primary:hover {
+  background: #0ea5e9;
+}
+
+.fe-btn-danger {
+  border-color: rgba(244, 63, 94, 0.45);
+  color: #fda4af;
+}
+
+.fe-btn-danger:hover {
+  background: rgba(225, 29, 72, 0.25);
+  border-color: #f43f5e;
+  color: #ffffff;
+}
+
+.fe-btn-ghost {
+  background: transparent;
+  border-color: #334155;
+  color: #94a3b8;
+}
+
+.fe-stage-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.fe-stage-btn {
+  padding: 12px 10px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.fe-stage-btn:hover {
+  border-color: #38bdf8;
+  background: #172554;
+}
+
+.fe-st-num {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 14px;
+  font-weight: 800;
+  color: #38bdf8;
+}
+
+.fe-st-desc {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.fe-opt-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 6px 0 8px;
+}
+
+.fe-opt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: #cbd5e1;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #0f172a;
+  border: 1px solid #1e293b;
+}
+
+.fe-opt-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fe-opt-val {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  color: #38bdf8;
+  min-width: 36px;
+  text-align: right;
 }
 
 /* Pattern Editor Full-Screen Studio */

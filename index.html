@@ -6,27 +6,128 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>FORCE // DANMAKU — 횡스크롤 탄막 슈팅 프로토타입</title>
+    <title>FORCE // DANMAKU — 횡스크롤 탄막 슈팅</title>
   </head>
   <body>
     <div id="app">
       <div class="stage-frame">
         <canvas id="game-canvas" width="1280" height="720"></canvas>
-        <button id="btn-open-editor" class="editor-launch-btn" type="button">⚙ 패턴 에디터</button>
+
+        <!-- In-game Menu Button (visible during active play) -->
+        <button id="btn-ingame-menu" class="ingame-menu-btn hidden" type="button" aria-label="메뉴">☰ MENU</button>
+
+        <!-- Title Screen Overlay -->
+        <div id="ui-title" class="fe-overlay">
+          <div class="fe-card fe-title-card">
+            <div class="fe-badge">HORIZONTAL DANMAKU PROTOTYPE</div>
+            <h1 class="fe-logo">FORCE // DANMAKU</h1>
+            <p class="fe-sub">R-Type 포스 &amp; 파동포 × 케이브 횡스크롤 탄막 슈팅</p>
+            <div class="fe-menu">
+              <button id="btn-title-start" class="fe-btn fe-btn-primary" type="button">게임 시작</button>
+              <button id="btn-title-stage" class="fe-btn" type="button">스테이지 선택</button>
+              <button id="btn-title-editor" class="fe-btn" type="button">패턴 에디터</button>
+              <button id="btn-title-options" class="fe-btn" type="button">옵션</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stage Select Overlay -->
+        <div id="ui-stages" class="fe-overlay hidden">
+          <div class="fe-card fe-stage-card">
+            <h2 class="fe-heading">스테이지 선택</h2>
+            <p class="fe-sub">도전할 스테이지를 선택하세요</p>
+            <div class="fe-stage-grid">
+              <button class="fe-stage-btn" data-stage="1" type="button">
+                <span class="fe-st-num">STAGE 1</span>
+                <span class="fe-st-desc">표준 난이도 · HP 1.0x</span>
+              </button>
+              <button class="fe-stage-btn" data-stage="2" type="button">
+                <span class="fe-st-num">STAGE 2</span>
+                <span class="fe-st-desc">강화 웨이브 · HP 1.45x</span>
+              </button>
+              <button class="fe-stage-btn" data-stage="3" type="button">
+                <span class="fe-st-num">STAGE 3</span>
+                <span class="fe-st-desc">고밀도 교전 · HP 1.9x</span>
+              </button>
+              <button class="fe-stage-btn" data-stage="4" type="button">
+                <span class="fe-st-num">STAGE 4</span>
+                <span class="fe-st-desc">엘리트 편대 · HP 2.35x</span>
+              </button>
+              <button class="fe-stage-btn" data-stage="5" type="button">
+                <span class="fe-st-num">STAGE 5</span>
+                <span class="fe-st-desc">익스트림 · HP 2.8x</span>
+              </button>
+            </div>
+            <button id="btn-stage-back" class="fe-btn fe-btn-ghost" type="button">← 뒤로</button>
+          </div>
+        </div>
+
+        <!-- In-Game Pause Menu Overlay -->
+        <div id="ui-pause" class="fe-overlay hidden">
+          <div class="fe-card fe-pause-card">
+            <div id="ui-pause-stage" class="fe-badge">STAGE 1</div>
+            <h2 class="fe-heading">PAUSED</h2>
+            <div class="fe-menu">
+              <button id="btn-pause-resume" class="fe-btn fe-btn-primary" type="button">이어하기</button>
+              <button id="btn-pause-restart" class="fe-btn" type="button">재시작</button>
+              <button id="btn-pause-options" class="fe-btn" type="button">설정</button>
+              <button id="btn-pause-title" class="fe-btn fe-btn-danger" type="button">타이틀 화면으로 이동</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Shared Options / Settings Overlay -->
+        <div id="ui-options" class="fe-overlay hidden">
+          <div class="fe-card fe-options-card">
+            <h2 class="fe-heading">옵션 / 설정</h2>
+            <div class="fe-opt-list">
+              <div class="fe-opt-row">
+                <label for="opt-volume">효과음 볼륨</label>
+                <div class="fe-opt-ctrl">
+                  <input id="opt-volume" type="range" min="0" max="100" value="80" />
+                  <span id="opt-volume-val" class="fe-opt-val">80%</span>
+                </div>
+              </div>
+              <div class="fe-opt-row">
+                <label for="opt-mute">음소거</label>
+                <input id="opt-mute" type="checkbox" />
+              </div>
+              <div class="fe-opt-row">
+                <label for="opt-shake">화면 흔들림 (Screen Shake)</label>
+                <input id="opt-shake" type="checkbox" checked />
+              </div>
+            </div>
+            <button id="btn-options-close" class="fe-btn fe-btn-primary" type="button">← 닫기</button>
+          </div>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div id="ui-gameover" class="fe-overlay hidden">
+          <div class="fe-card fe-gameover-card">
+            <h2 class="fe-heading fe-danger-text">GAME OVER</h2>
+            <p id="ui-gameover-stats" class="fe-sub">SCORE 0 · GRAZE 0</p>
+            <div class="fe-menu">
+              <button id="btn-gameover-restart" class="fe-btn fe-btn-primary" type="button">재시작</button>
+              <button id="btn-gameover-title" class="fe-btn" type="button">타이틀 화면으로 이동</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Compact Mobile Touch Buttons -->
         <div id="mobile-controls" class="mobile-controls" aria-label="모바일 조작 버튼">
           <button id="btn-force" class="m-btn m-btn-force" type="button">FORCE</button>
           <button id="btn-bomb" class="m-btn m-btn-bomb" type="button">0%</button>
           <button id="btn-charge" class="m-btn m-btn-charge" type="button">WAVE</button>
         </div>
       </div>
+
       <div class="controls-bar">
         <span><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> 이동</span>
         <span><kbd>마우스 이동</kbd> 조준(상시 사격)</span>
         <span><kbd>좌클릭 홀드</kbd> / <kbd>Space</kbd> 차지 파동포(쿨타임 5초)</span>
         <span><kbd>우클릭</kbd> 봄(100% 충전 시)</span>
         <span><kbd>E</kbd> / <kbd>Q</kbd> / <kbd>X</kbd> / <kbd>휠클릭</kbd> 포스 사출·회수</span>
-        <span><kbd>P</kbd> 일시정지</span>
-        <span><kbd>R</kbd> 재시작</span>
+        <span><kbd>Esc</kbd> / <kbd>P</kbd> 메뉴(일시정지)</span>
         <span><kbd>M</kbd> 음소거</span>
       </div>
     </div>

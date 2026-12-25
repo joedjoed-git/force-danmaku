@@ -43,9 +43,13 @@ export class GameRenderer {
     ctx.restore();
 
     // Unshaken UI layer
-    this.drawHUD(state);
+    if (state.mode !== 'title') {
+      this.drawHUD(state);
+    }
     this.drawOverlays(state);
-    this.drawAimReticle(state);
+    if (state.mode === 'playing' || state.mode === 'upgrade') {
+      this.drawAimReticle(state);
+    }
   }
 
   private drawBackground(state: GameState): void {
@@ -763,7 +767,8 @@ export class GameRenderer {
   private drawOverlays(state: GameState): void {
     const ctx = this.ctx;
 
-    if (state.mode === 'playing') return;
+    // Title, Pause, and GameOver are rendered by crisp interactive HTML Front-end overlays.
+    if (state.mode !== 'upgrade') return;
 
     ctx.save();
     ctx.fillStyle = 'rgba(5, 7, 14, 0.72)';
@@ -771,114 +776,59 @@ export class GameRenderer {
 
     ctx.textAlign = 'center';
 
-    if (state.mode === 'title') {
-      ctx.font = '800 56px ui-monospace, SFMono-Regular, Consolas, monospace';
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillText('FORCE // DANMAKU', GAME_WIDTH / 2, 240);
+    ctx.font = '800 40px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText(`STAGE ${state.stageNumber} CLEAR!`, GAME_WIDTH / 2, 145);
 
-      ctx.font = '600 18px "Segoe UI", sans-serif';
+    ctx.font = '600 17px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText('다음 스테이지로 진출하기 전에 강화할 능력을 선택하세요 (클릭 또는 1 / 2 / 3 키)', GAME_WIDTH / 2, 188);
+
+    const rects = getUpgradeCardRects();
+    for (let i = 0; i < state.upgradeOptions.length; i++) {
+      const opt = state.upgradeOptions[i];
+      const r = rects[i];
+      const isHover = state.hoveredUpgradeIndex === i;
+
+      ctx.save();
+      ctx.fillStyle = isHover ? 'rgba(30, 41, 59, 0.96)' : 'rgba(15, 23, 42, 0.9)';
+      ctx.strokeStyle = isHover ? opt.accent : 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = isHover ? 3 : 1.5;
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.strokeRect(r.x, r.y, r.w, r.h);
+
+      // Top accent bar
+      ctx.fillStyle = opt.accent;
+      ctx.fillRect(r.x, r.y, r.w, 6);
+
+      // Key badge
+      ctx.font = '700 13px ui-monospace, SFMono-Regular, Consolas, monospace';
+      ctx.fillStyle = opt.accent;
+      ctx.fillText(`[ KEY ${opt.keyLabel} ]`, r.x + r.w / 2, r.y + 38);
+
+      // Title
+      ctx.font = '800 24px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(opt.title, r.x + r.w / 2, r.y + 84);
+
+      // Level transition badge
+      ctx.font = '700 14px ui-monospace, SFMono-Regular, Consolas, monospace';
+      ctx.fillStyle = opt.accent;
+      ctx.fillText(opt.subtitle, r.x + r.w / 2, r.y + 118);
+
+      // Multi-line description
+      ctx.font = '500 14px "Segoe UI", sans-serif';
       ctx.fillStyle = '#cbd5e1';
-      ctx.fillText('R-Type 포스 & 차지 파동포 × 케이브 횡스크롤 탄막 프로토타입', GAME_WIDTH / 2, 286);
+      const lines = opt.desc.split('\n');
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, r.x + r.w / 2, r.y + 166 + idx * 24);
+      });
 
-      ctx.font = '600 15px "Segoe UI", sans-serif';
-      ctx.fillStyle = '#7dd3fc';
-      ctx.fillText('• 기본 샷 상시 자동 발사 (PC: 마우스 조준 / 모바일: 근처 적 자동 타겟팅)', GAME_WIDTH / 2, 345);
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillText('• 파동포: 좌클릭·Space·WAVE 홀드(드래그로 방향 조준) → 쿨타임 5초', GAME_WIDTH / 2, 378);
-      ctx.fillStyle = '#fda4af';
-      ctx.fillText('• 봄(우클릭 / BOMB): 적 처치(+5~20%) 및 자연 충전으로 100% 시 발동', GAME_WIDTH / 2, 411);
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillText('• 포스(E / Q / X / FORCE): 적 탄막 물리 차단 & 앞/뒤 도킹', GAME_WIDTH / 2, 444);
-
-      ctx.font = '700 22px ui-monospace, SFMono-Regular, Consolas, monospace';
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText('[ CLICK OR PRESS ENTER TO SORTIE ]', GAME_WIDTH / 2, 520);
-    } else if (state.mode === 'upgrade') {
-      ctx.font = '800 40px ui-monospace, SFMono-Regular, Consolas, monospace';
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillText(`STAGE ${state.stageNumber} CLEAR!`, GAME_WIDTH / 2, 145);
-
-      ctx.font = '600 17px "Segoe UI", sans-serif';
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillText('다음 스테이지로 진출하기 전에 강화할 능력을 선택하세요 (클릭 또는 1 / 2 / 3 키)', GAME_WIDTH / 2, 188);
-
-      const rects = getUpgradeCardRects();
-      for (let i = 0; i < state.upgradeOptions.length; i++) {
-        const opt = state.upgradeOptions[i];
-        const r = rects[i];
-        const isHover = state.hoveredUpgradeIndex === i;
-
-        ctx.save();
-        ctx.fillStyle = isHover ? 'rgba(30, 41, 59, 0.96)' : 'rgba(15, 23, 42, 0.9)';
-        ctx.strokeStyle = isHover ? opt.accent : 'rgba(148, 163, 184, 0.35)';
-        ctx.lineWidth = isHover ? 3 : 1.5;
-        ctx.fillRect(r.x, r.y, r.w, r.h);
-        ctx.strokeRect(r.x, r.y, r.w, r.h);
-
-        // Top accent bar
-        ctx.fillStyle = opt.accent;
-        ctx.fillRect(r.x, r.y, r.w, 6);
-
-        // Key badge
-        ctx.font = '700 13px ui-monospace, SFMono-Regular, Consolas, monospace';
-        ctx.fillStyle = opt.accent;
-        ctx.fillText(`[ KEY ${opt.keyLabel} ]`, r.x + r.w / 2, r.y + 38);
-
-        // Title
-        ctx.font = '800 24px "Segoe UI", sans-serif';
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillText(opt.title, r.x + r.w / 2, r.y + 84);
-
-        // Level transition badge
-        ctx.font = '700 14px ui-monospace, SFMono-Regular, Consolas, monospace';
-        ctx.fillStyle = opt.accent;
-        ctx.fillText(opt.subtitle, r.x + r.w / 2, r.y + 118);
-
-        // Multi-line description
-        ctx.font = '500 14px "Segoe UI", sans-serif';
-        ctx.fillStyle = '#cbd5e1';
-        const lines = opt.desc.split('\n');
-        lines.forEach((line, idx) => {
-          ctx.fillText(line, r.x + r.w / 2, r.y + 166 + idx * 24);
-        });
-
-        // Select button hint
-        ctx.font = '700 13px ui-monospace, SFMono-Regular, Consolas, monospace';
-        ctx.fillStyle = isHover ? '#ffffff' : '#94a3b8';
-        ctx.fillText(isHover ? '▶ CLICK TO SELECT ◀' : 'CLICK OR PRESS KEY', r.x + r.w / 2, r.y + r.h - 22);
-        ctx.restore();
-      }
-    } else if (state.mode === 'paused') {
-      ctx.font = '800 44px ui-monospace, SFMono-Regular, Consolas, monospace';
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillText('PAUSED', GAME_WIDTH / 2, 330);
-      ctx.font = '600 16px "Segoe UI", sans-serif';
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillText('P / ESC: 계속하기   |   R: 재시작', GAME_WIDTH / 2, 380);
-    } else if (state.mode === 'gameover') {
-      ctx.font = '800 52px ui-monospace, SFMono-Regular, Consolas, monospace';
-      ctx.fillStyle = '#f43f5e';
-      ctx.fillText('GAME OVER', GAME_WIDTH / 2, 300);
-      ctx.font = '700 22px ui-monospace, SFMono-Regular, Consolas, monospace';
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillText(`FINAL SCORE: ${state.score}   |   GRAZE: ${state.graze}`, GAME_WIDTH / 2, 355);
-      ctx.font = '600 18px ui-monospace, SFMono-Regular, Consolas, monospace';
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillText('[ PRESS ENTER OR R TO RETRY ]', GAME_WIDTH / 2, 425);
-    } else if (state.mode === 'clear') {
-      ctx.font = '800 52px ui-monospace, SFMono-Regular, Consolas, monospace';
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillText('STAGE 1 CLEAR!', GAME_WIDTH / 2, 290);
-      ctx.font = '700 22px ui-monospace, SFMono-Regular, Consolas, monospace';
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillText(
-        `SCORE: ${state.score}   |   GRAZE: ${state.graze}   |   FORCE BLOCKS: ${state.force.blockedCount}`,
-        GAME_WIDTH / 2,
-        350,
-      );
-      ctx.font = '600 18px ui-monospace, SFMono-Regular, Consolas, monospace';
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillText('[ PRESS ENTER OR R TO PLAY AGAIN ]', GAME_WIDTH / 2, 425);
+      // Select button hint
+      ctx.font = '700 13px ui-monospace, SFMono-Regular, Consolas, monospace';
+      ctx.fillStyle = isHover ? '#ffffff' : '#94a3b8';
+      ctx.fillText(isHover ? '▶ CLICK TO SELECT ◀' : 'CLICK OR PRESS KEY', r.x + r.w / 2, r.y + r.h - 22);
+      ctx.restore();
     }
 
     ctx.restore();

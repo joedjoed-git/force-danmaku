@@ -1,5 +1,11 @@
 export type GameMode = 'title' | 'playing' | 'paused' | 'upgrade' | 'gameover' | 'clear';
 
+export interface GameSettings {
+  volume: number; // 0..100
+  muted: boolean;
+  screenShake: boolean;
+}
+
 export type UpgradeId = 'multishot' | 'power' | 'drone';
 
 export interface UpgradeOption {
