@@ -7,11 +7,11 @@ export const PLAYER_CONFIG = {
   startX: 180,
   startY: GAME_HEIGHT / 2,
   normalSpeed: 430,
-  hitboxRadius: 3.5, // Classic CAVE tiny core hitbox
-  grazeRadius: 26,
+  hitboxRadius: 5.3, // 1.5x enlarged hitbox (was 3.5px)
+  grazeRadius: 28,
   visualRadius: 18,
   fireInterval: 0.068, // Rapid arcade fire
-  maxMultishot: 15, // Maximum player projectile count (1.5x of 10)
+  maxMultishot: 15, // Maximum player projectile count
   bombPassiveRate: 1.2, // Slow natural bomb recharge (% per second)
   invulnDuration: 2.4,
   startingLives: 3,
@@ -60,14 +60,15 @@ export interface CardRect {
   h: number;
 }
 
-export function getUpgradeCardRects(): CardRect[] {
+export function getUpgradeCardRects(cardCount = 3): CardRect[] {
+  const count = Math.max(1, cardCount);
   const cardW = 300;
   const cardH = 260;
   const gap = 36;
-  const totalW = cardW * 3 + gap * 2;
+  const totalW = cardW * count + gap * (count - 1);
   const startX = (GAME_WIDTH - totalW) / 2;
   const y = 250;
-  return [0, 1, 2].map((i) => ({
+  return Array.from({ length: count }, (_, i) => ({
     x: startX + i * (cardW + gap),
     y,
     w: cardW,

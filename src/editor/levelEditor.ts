@@ -2,6 +2,7 @@ import { BalanceConfig, computeBossBulletCount } from '../game/balanceData';
 import { COLORS, GAME_HEIGHT, GAME_WIDTH } from '../game/constants';
 import { MonsterDef } from '../game/monsterData';
 import { evaluatePathAtFrame, MonsterPatternBank } from '../game/patternData';
+import { ensureSafeBossSpacing } from '../game/patterns';
 import {
   cloneStages,
   createDefaultStages,
@@ -826,12 +827,17 @@ export class LevelEditor {
         }
         canFire = e.x < GAME_WIDTH - 30;
       } else {
-        if (e.x > e.targetX) e.x += (e.targetX - e.x) * Math.min(1, dt * 2.6);
-        else {
-          e.y = GAME_HEIGHT / 2 + Math.sin(e.age * 1.1) * 175;
-          e.x = e.targetX + Math.cos(e.age * 0.8) * 35;
+        const homeX = GAME_WIDTH - 280;
+        if (e.age < 1.35) {
+          e.x += (homeX - e.x) * Math.min(1, dt * 2.8);
+        } else {
+          const t = e.age - 1.35;
+          const desiredY = GAME_HEIGHT / 2 + Math.sin(t * 1.15) * 205;
+          const desiredX = homeX + Math.cos(t * 0.72) * 135;
+          e.x += (desiredX - e.x) * Math.min(1, dt * 3.5);
+          e.y += (desiredY - e.y) * Math.min(1, dt * 3.5);
         }
-        canFire = e.x <= e.targetX + 60;
+        canFire = e.x <= GAME_WIDTH - 90;
       }
 
       if (e.role !== 'boss' && (e.x < -120 || e.y < -120 || e.y > GAME_HEIGHT + 120)) {
@@ -853,16 +859,20 @@ export class LevelEditor {
             if (tr.keyframes.length === 0) continue;
             for (let r = 0; r < tr.repeatCount; r++) {
               if (e.patternFrame === tr.spawnFrame + r * Math.max(1, tr.repeatInterval)) {
-                const count =
-                  e.role === 'boss'
-                    ? computeBossBulletCount(tr.count, st.stageNumber, this.balance)
-                    : Math.max(1, Math.round(tr.count));
+                let count = Math.max(1, Math.round(tr.count));
+                let effSpread = tr.spreadDeg;
                 const bulletRadius = Math.max(3, Math.round(tr.radius * this.balance.enemyBulletSizeScale));
-                const spreadRad = (tr.spreadDeg * Math.PI) / 180;
+                if (e.role === 'boss') {
+                  const boosted = computeBossBulletCount(count, st.stageNumber, this.balance);
+                  const safe = ensureSafeBossSpacing(boosted, effSpread, bulletRadius);
+                  count = safe.count;
+                  effSpread = safe.spreadDeg;
+                }
+                const spreadRad = (effSpread * Math.PI) / 180;
                 const stepRad = (tr.angleStepDeg * Math.PI) / 180;
                 let baseRot = r * stepRad;
                 if (tr.aimAtPlayer) baseRot += Math.atan2(mockPy - e.y, mockPx - e.x) - Math.PI;
-                const isRing = tr.spreadDeg >= 359;
+                const isRing = effSpread >= 359;
                 for (let i = 0; i < count; i++) {
                   const off = count > 1 ? (isRing ? (i * Math.PI * 2) / count : (i / (count - 1) - 0.5) * spreadRad) : 0;
                   const rot = baseRot + off;

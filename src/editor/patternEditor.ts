@@ -25,6 +25,7 @@ import {
   PathKeyframe,
   savePatternBank,
 } from '../game/patternData';
+import { ensureSafeBossSpacing } from '../game/patterns';
 import { BulletShape } from '../game/types';
 
 const PREVIEW_W = 960;
@@ -1070,14 +1071,18 @@ export class PatternEditor {
 
     for (const track of pat.tracks) {
       if (track.keyframes.length === 0) continue;
-      const count =
-        curMob.role === 'boss'
-          ? computeBossBulletCount(track.count, this.previewStage, this.balance)
-          : Math.max(1, Math.round(track.count));
+      let count = Math.max(1, Math.round(track.count));
+      let effSpread = track.spreadDeg;
       const bulletRadius = Math.max(3, Math.round(track.radius * this.balance.enemyBulletSizeScale));
-      const spreadRad = (track.spreadDeg * Math.PI) / 180;
+      if (curMob.role === 'boss') {
+        const boosted = computeBossBulletCount(count, this.previewStage, this.balance);
+        const safe = ensureSafeBossSpacing(boosted, effSpread, bulletRadius);
+        count = safe.count;
+        effSpread = safe.spreadDeg;
+      }
+      const spreadRad = (effSpread * Math.PI) / 180;
       const stepRad = (track.angleStepDeg * Math.PI) / 180;
-      const isFullRing = track.spreadDeg >= 359;
+      const isFullRing = effSpread >= 359;
 
       for (let r = 0; r < track.repeatCount; r++) {
         const startF = track.spawnFrame + r * Math.max(1, track.repeatInterval);

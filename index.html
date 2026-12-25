@@ -42,6 +42,33 @@
           </div>
         </div>
 
+        <!-- Witch Character Select Overlay (A / B / C Witch) -->
+        <div id="ui-witch" class="fe-overlay hidden">
+          <div class="fe-card fe-witch-card">
+            <div id="ui-witch-stage-badge" class="fe-badge">STAGE 1 SORTIE</div>
+            <h2 class="fe-heading">마녀 선택</h2>
+            <p class="fe-sub">출격할 주인공 마녀를 선택하세요</p>
+            <div class="fe-witch-grid">
+              <button class="fe-witch-btn fe-witch-a" data-witch="witch_a" type="button">
+                <span class="fe-w-tag">TYPE A · SPREAD</span>
+                <span class="fe-w-name">A 마녀 (클라라)</span>
+                <span class="fe-w-desc">넓은 부채꼴 확산 사격<br />다수의 적 제압에 특화</span>
+              </button>
+              <button class="fe-witch-btn fe-witch-b" data-witch="witch_b" type="button">
+                <span class="fe-w-tag">TYPE B · LINEAR</span>
+                <span class="fe-w-name">B 마녀 (벨라)</span>
+                <span class="fe-w-desc">고밀도 직선 집중 사격<br />엘리트·보스 집중 화력 특화</span>
+              </button>
+              <button class="fe-witch-btn fe-witch-c" data-witch="witch_c" type="button">
+                <span class="fe-w-tag">TYPE C · LASER + CRYSTAL</span>
+                <span class="fe-w-name">C 마녀 (세레나)</span>
+                <span class="fe-w-desc">관통 에테르 레이저 +<br />고유 크리스탈 드론 1기 동행</span>
+              </button>
+            </div>
+            <button id="btn-witch-back" class="fe-btn fe-btn-ghost" type="button">← 뒤로</button>
+          </div>
+        </div>
+
         <!-- In-Game Pause Menu Overlay -->
         <div id="ui-pause" class="fe-overlay hidden">
           <div class="fe-card fe-pause-card">
@@ -113,18 +140,16 @@
 
         <!-- Compact Mobile Touch Buttons -->
         <div id="mobile-controls" class="mobile-controls" aria-label="모바일 조작 버튼">
-          <button id="btn-force" class="m-btn m-btn-force" type="button">FORCE</button>
+          <button id="btn-force" class="m-btn m-btn-force" type="button">SHLD</button>
           <button id="btn-bomb" class="m-btn m-btn-bomb" type="button">0%</button>
-          <button id="btn-mode" class="m-btn m-btn-charge" type="button">부채</button>
         </div>
       </div>
 
       <div class="controls-bar">
         <span><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> 이동</span>
         <span><kbd>마우스 이동</kbd> 조준(상시 사격)</span>
-        <span><kbd>좌클릭</kbd> / <kbd>Space</kbd> 발사 모드 전환(부채꼴 ↔ 직선 밀집)</span>
         <span><kbd>우클릭</kbd> 봄(100% 충전 시)</span>
-        <span><kbd>E</kbd> / <kbd>Q</kbd> / <kbd>X</kbd> / <kbd>휠클릭</kbd> 포스 사출·회수</span>
+        <span><kbd>E</kbd> / <kbd>Q</kbd> / <kbd>X</kbd> / <kbd>휠클릭</kbd> 쉴드 사출·회수</span>
         <span><kbd>Esc</kbd> / <kbd>P</kbd> 메뉴(일시정지)</span>
         <span><kbd>M</kbd> 음소거</span>
       </div>

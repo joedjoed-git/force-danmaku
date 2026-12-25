@@ -37,6 +37,7 @@ export class GameRenderer {
     this.drawBossDeathSeq(state);
     this.drawPickups(state);
     this.drawForcePod(state);
+    this.drawCrystalDrone(state);
     this.drawOrbitDrones(state);
     if (state.player.alive) {
       this.drawPlayer(state);
@@ -162,15 +163,48 @@ export class GameRenderer {
       ctx.stroke();
     }
 
-    // Always draw crisp small hitbox core for danmaku readability
-    ctx.fillStyle = 'rgba(244, 63, 94, 0.85)';
+    // Sparkling enlarged PC Hitbox Core (1.5x radius = 5.3px, high visibility!)
+    const t = state.stageTime;
+    const pulse = 1 + Math.sin(t * 14) * 0.22;
+    const hr = PLAYER_CONFIG.hitboxRadius;
+
+    // Outer sparkling glow halo
+    ctx.fillStyle = 'rgba(255, 110, 180, 0.35)';
     ctx.beginPath();
-    ctx.arc(0, 0, PLAYER_CONFIG.hitboxRadius + 0.8, 0, Math.PI * 2);
+    ctx.arc(0, 0, hr * (1.75 + Math.sin(t * 18) * 0.25), 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = COLORS.playerCore;
+    // Rotating 4-point star sparkle glint
+    ctx.save();
+    ctx.rotate(t * 4.5);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    const arm = hr * 2.15 * pulse;
+    const thin = 1.6;
     ctx.beginPath();
-    ctx.arc(0, 0, PLAYER_CONFIG.hitboxRadius * 0.6, 0, Math.PI * 2);
+    ctx.moveTo(0, -arm);
+    ctx.lineTo(thin, -thin);
+    ctx.lineTo(arm, 0);
+    ctx.lineTo(thin, thin);
+    ctx.lineTo(0, arm);
+    ctx.lineTo(-thin, thin);
+    ctx.lineTo(-arm, 0);
+    ctx.lineTo(-thin, -thin);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Vivid hitbox rim + bright white center
+    ctx.fillStyle = '#f43f5e';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, hr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, hr * 0.55, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
@@ -375,6 +409,56 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  private drawCrystalDrone(state: GameState): void {
+    const cd = state.crystalDrone;
+    if (!cd || !state.player.alive) return;
+    const ctx = this.ctx;
+
+    // Subtle violet arcane tether to Witch C
+    ctx.save();
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(state.player.x, state.player.y);
+    ctx.lineTo(cd.x, cd.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.translate(Math.round(cd.x), Math.round(cd.y));
+
+    // Glowing crystal aura
+    ctx.fillStyle = 'rgba(192, 132, 252, 0.28)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 17 + Math.sin(cd.bobPhase * 2) * 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tall crystalline prism silhouette (distinct from green orbit drones!)
+    ctx.fillStyle = '#a855f7';
+    ctx.strokeStyle = '#f5d0fe';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -15);
+    ctx.lineTo(10, 0);
+    ctx.lineTo(0, 15);
+    ctx.lineTo(-10, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner bright crystal core
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(0, -7);
+    ctx.lineTo(4, 0);
+    ctx.lineTo(0, 7);
+    ctx.lineTo(-4, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   private drawOrbitDrones(state: GameState): void {
     const ctx = this.ctx;
     if (state.drones.length === 0) return;
@@ -431,30 +515,33 @@ export class GameRenderer {
 
   private drawWaveBeams(state: GameState): void {
     const ctx = this.ctx;
+    const isWitchC = state.player.witchId === 'witch_c';
     for (const beam of state.waveBeams) {
       const alpha = Math.min(1, beam.life / (beam.maxLife * 0.4));
-      const h = beam.halfHeight * (0.7 + 0.3 * alpha);
+      const flicker = 0.88 + Math.sin(state.stageTime * 42) * 0.12;
+      const h = beam.halfHeight * flicker;
 
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.translate(beam.x, beam.y);
       ctx.rotate(beam.angle);
 
-      // Outer plasma glow
-      ctx.fillStyle = beam.cancelsBullets ? 'rgba(56, 189, 248, 0.45)' : 'rgba(14, 165, 233, 0.35)';
-      ctx.fillRect(0, -h * 1.35, beam.length, h * 2.7);
+      // Outer plasma/aether glow
+      ctx.fillStyle = isWitchC ? 'rgba(168, 85, 247, 0.36)' : 'rgba(56, 189, 248, 0.45)';
+      ctx.fillRect(0, -h * 1.45, beam.length, h * 2.9);
 
       // Main beam body
-      ctx.fillStyle = COLORS.waveBeamOuter;
+      ctx.fillStyle = isWitchC ? '#a855f7' : COLORS.waveBeamOuter;
       ctx.fillRect(0, -h, beam.length, h * 2);
 
       // White hot core
-      ctx.fillStyle = COLORS.waveBeamInner;
+      ctx.fillStyle = isWitchC ? '#f5d0fe' : COLORS.waveBeamInner;
       ctx.fillRect(0, -h * 0.45, beam.length, h * 0.9);
 
       // Muzzle flare
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(0, 0, h * 1.2, 0, Math.PI * 2);
+      ctx.arc(0, 0, h * 1.15, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.restore();
@@ -511,11 +598,12 @@ export class GameRenderer {
 
     ctx.translate(x, y);
 
-    // Crisp geometric crosshair (cyan in Focused Linear mode, gold in Spread mode)
-    ctx.strokeStyle = p.fireMode === 'focused' ? 'rgba(56, 189, 248, 0.9)' : 'rgba(251, 191, 36, 0.88)';
+    const reticleColor =
+      p.witchId === 'witch_a' ? '#fbbf24' : p.witchId === 'witch_b' ? '#38bdf8' : '#c084fc';
+    ctx.strokeStyle = reticleColor;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(0, 0, p.fireMode === 'focused' ? 8 : 12, 0, Math.PI * 2);
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
     ctx.moveTo(-15, 0);
     ctx.lineTo(-6, 0);
     ctx.moveTo(6, 0);
@@ -526,7 +614,7 @@ export class GameRenderer {
     ctx.lineTo(0, 15);
     ctx.stroke();
 
-    ctx.fillStyle = p.fireMode === 'focused' ? '#38bdf8' : '#fbbf24';
+    ctx.fillStyle = reticleColor;
     ctx.beginPath();
     ctx.arc(0, 0, 2, 0, Math.PI * 2);
     ctx.fill();
@@ -863,22 +951,25 @@ export class GameRenderer {
       ctx.fillText('SHIELD: NONE (SHD 아이템 획득 시 생성)', GAME_WIDTH - 22, 90);
     }
 
-    // Bottom-left: Fire Mode indicator (Spread vs Focused Linear)
+    // Bottom-left: Selected Witch character badge
     ctx.textAlign = 'left';
     const modeX = 22;
     const modeY = GAME_HEIGHT - 24;
-    const isFocused = p.fireMode === 'focused';
+    const witchLabel =
+      p.witchId === 'witch_a'
+        ? 'A 마녀 · 부채꼴 확산형'
+        : p.witchId === 'witch_b'
+          ? 'B 마녀 · 직선 밀집형'
+          : 'C 마녀 · 레이저 + 크리스탈 드론';
+    const witchAccent =
+      p.witchId === 'witch_a' ? '#fbbf24' : p.witchId === 'witch_b' ? '#38bdf8' : '#c084fc';
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.fillRect(modeX, modeY - 18, 224, 24);
-    ctx.strokeStyle = isFocused ? '#38bdf8' : '#fbbf24';
-    ctx.strokeRect(modeX, modeY - 18, 224, 24);
+    ctx.fillRect(modeX, modeY - 18, 248, 24);
+    ctx.strokeStyle = witchAccent;
+    ctx.strokeRect(modeX, modeY - 18, 248, 24);
     ctx.font = '700 12px ui-monospace, SFMono-Regular, Consolas, monospace';
-    ctx.fillStyle = isFocused ? '#7dd3fc' : '#fde68a';
-    ctx.fillText(
-      isFocused ? 'MODE: 직선 밀집 (좌클릭 전환)' : 'MODE: 부채꼴 확산 (좌클릭 전환)',
-      modeX + 10,
-      modeY - 2,
-    );
+    ctx.fillStyle = witchAccent;
+    ctx.fillText(witchLabel, modeX + 10, modeY - 2);
 
     // Boss HP Bar at top center
     const boss = state.enemies.find((e) => e.role === 'boss');
@@ -934,9 +1025,14 @@ export class GameRenderer {
 
     ctx.font = '600 17px "Segoe UI", sans-serif';
     ctx.fillStyle = '#cbd5e1';
-    ctx.fillText('다음 스테이지로 진출하기 전에 강화할 능력을 선택하세요 (클릭 또는 1 / 2 / 3 키)', GAME_WIDTH / 2, 188);
+    const keyHint = state.upgradeOptions.map((o) => o.keyLabel).join(' / ');
+    ctx.fillText(
+      `다음 스테이지로 진출하기 전에 강화할 능력을 선택하세요 (클릭 또는 ${keyHint} 키)`,
+      GAME_WIDTH / 2,
+      188,
+    );
 
-    const rects = getUpgradeCardRects();
+    const rects = getUpgradeCardRects(state.upgradeOptions.length);
     for (let i = 0; i < state.upgradeOptions.length; i++) {
       const opt = state.upgradeOptions[i];
       const r = rects[i];

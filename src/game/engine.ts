@@ -8,9 +8,9 @@ import {
   loadPatternBank,
   MonsterPatternBank,
 } from './patternData';
-import { fireAimedFan, fireCrossSpiral } from './patterns';
+import { ensureSafeBossSpacing, fireAimedFan, fireCrossSpiral } from './patterns';
 import { createEnemyFromDef, loadStages, StageDef } from './stage';
-import { Enemy, GameSettings, GameState, InputState, Star, UpgradeId, UpgradeOption } from './types';
+import { Enemy, GameSettings, GameState, InputState, Star, UpgradeId, UpgradeOption, WitchId } from './types';
 
 function createStars(): Star[] {
   const stars: Star[] = [];
@@ -27,7 +27,11 @@ function createStars(): Star[] {
   return stars;
 }
 
-export function createInitialState(highScore = 0, muted = false): GameState {
+export function createInitialState(
+  highScore = 0,
+  muted = false,
+  witchId: WitchId = 'witch_a',
+): GameState {
   return {
     mode: 'title',
     stageNumber: 1,
@@ -50,6 +54,7 @@ export function createInitialState(highScore = 0, muted = false): GameState {
     upgradeOptions: [],
     hoveredUpgradeIndex: -1,
     player: {
+      witchId,
       x: PLAYER_CONFIG.startX,
       y: PLAYER_CONFIG.startY,
       vx: 0,
@@ -57,7 +62,6 @@ export function createInitialState(highScore = 0, muted = false): GameState {
       aimX: GAME_WIDTH * 0.65,
       aimY: PLAYER_CONFIG.startY,
       aimAngle: 0,
-      fireMode: 'spread',
       autoTargetActive: false,
       autoTargetX: GAME_WIDTH * 0.65,
       autoTargetY: PLAYER_CONFIG.startY,
@@ -75,7 +79,7 @@ export function createInitialState(highScore = 0, muted = false): GameState {
     force: {
       active: false,
       hp: 0,
-      maxHp: 6,
+      maxHp: 3,
       x: PLAYER_CONFIG.startX + FORCE_CONFIG.attachOffsetX,
       y: PLAYER_CONFIG.startY,
       vx: 0,
@@ -86,6 +90,15 @@ export function createInitialState(highScore = 0, muted = false): GameState {
       hitFlash: 0,
       blockedCount: 0,
     },
+    crystalDrone:
+      witchId === 'witch_c'
+        ? {
+            x: PLAYER_CONFIG.startX - 24,
+            y: PLAYER_CONFIG.startY - 34,
+            bobPhase: 0,
+            fireCooldown: 0,
+          }
+        : null,
     drones: [],
     playerBullets: [],
     waveBeams: [],
@@ -177,22 +190,23 @@ export class GameEngine {
     this.patternBank = bank;
   }
 
-  public startNewGame(stageNumber = 1): void {
+  public startNewGame(stageNumber = 1, witchId?: WitchId): void {
     this.startStageNumber = Math.max(1, stageNumber);
+    const chosenWitch = witchId ?? this.state.player.witchId;
     const hs = Math.max(this.state.highScore, this.state.score);
-    this.state = createInitialState(hs, this.settings.muted);
+    this.state = createInitialState(hs, this.settings.muted, chosenWitch);
     this.state.stageNumber = this.startStageNumber;
     this.state.mode = 'playing';
     this.addFloatingText(GAME_WIDTH * 0.5, GAME_HEIGHT * 0.36, `STAGE ${this.startStageNumber} START!`, '#38bdf8');
   }
 
   public restartCurrentStage(): void {
-    this.startNewGame(this.state.stageNumber);
+    this.startNewGame(this.state.stageNumber, this.state.player.witchId);
   }
 
   public returnToTitle(): void {
     const hs = Math.max(this.state.highScore, this.state.score);
-    this.state = createInitialState(hs, this.settings.muted);
+    this.state = createInitialState(hs, this.settings.muted, this.state.player.witchId);
     this.state.mode = 'title';
   }
 
@@ -278,6 +292,7 @@ export class GameEngine {
     this.processStageTimeline();
     this.updatePlayer(dt, input);
     this.updateForcePod(dt, input);
+    this.updateCrystalDrone(dt);
     this.updateDrones(dt);
     this.updatePlayerBullets(dt);
     this.updateWaveBeams(dt);
@@ -405,28 +420,100 @@ export class GameEngine {
       p.aimAngle = Math.atan2(p.aimY - p.y, p.aimX - p.x);
     }
 
-    // Left-Click (or Space / Mobile MODE button): Toggle Spread <-> Focused Linear fire mode
-    if (input.modeToggleJustPressed) {
-      p.fireMode = p.fireMode === 'spread' ? 'focused' : 'spread';
-      this.sound.modeToggle(p.fireMode === 'focused');
-      this.addFloatingText(
-        p.x,
-        p.y - 30,
-        p.fireMode === 'focused' ? '직선 밀집' : '부채꼴 확산',
-        p.fireMode === 'focused' ? '#38bdf8' : '#fbbf24',
-      );
-    }
-
     // Bomb trigger (only when Bomb gauge is 100% charged!)
     if (input.bombJustPressed && p.bombGauge >= 100) {
       this.triggerBomb();
     }
 
-    // Always-on auto-fire main shot toward aim direction
-    p.fireCooldown = Math.max(0, p.fireCooldown - dt);
-    if (p.fireCooldown <= 0) {
-      p.fireCooldown = PLAYER_CONFIG.fireInterval;
-      this.firePlayerMainShot();
+    // Always-on Witch-specific primary attack!
+    if (p.witchId === 'witch_c') {
+      this.updateWitchCLaser(dt);
+    } else {
+      p.fireCooldown = Math.max(0, p.fireCooldown - dt);
+      if (p.fireCooldown <= 0) {
+        p.fireCooldown = PLAYER_CONFIG.fireInterval;
+        this.firePlayerMainShot();
+      }
+    }
+  }
+
+  private updateWitchCLaser(_dt: number): void {
+    const s = this.state;
+    const p = s.player;
+    const lv = Math.min(this.balance.maxMultishot, Math.max(1, p.upgrades.multishot));
+    const cos = Math.cos(p.aimAngle);
+    const sin = Math.sin(p.aimAngle);
+    const halfHeight = Math.round(7 + (lv - 1) * 1.6);
+    const dps = 155 + (lv - 1) * 44;
+
+    if (s.waveBeams.length === 0) {
+      s.waveBeams.push({
+        x: p.x + cos * 22,
+        y: p.y + sin * 22,
+        angle: p.aimAngle,
+        length: 1550,
+        halfHeight,
+        power: Math.min(1, lv / this.balance.maxMultishot),
+        damagePerSec: dps,
+        life: 0.08,
+        maxLife: 0.08,
+        cancelsBullets: false,
+      });
+    } else {
+      const b = s.waveBeams[0];
+      b.x = p.x + cos * 22;
+      b.y = p.y + sin * 22;
+      b.angle = p.aimAngle;
+      b.halfHeight = halfHeight;
+      b.damagePerSec = dps;
+      b.power = Math.min(1, lv / this.balance.maxMultishot);
+      b.life = 0.08;
+      b.maxLife = 0.08;
+    }
+  }
+
+  private updateCrystalDrone(dt: number): void {
+    const s = this.state;
+    const p = s.player;
+    const cd = s.crystalDrone;
+    if (!p.alive || !cd) return;
+
+    cd.bobPhase += dt * 3.4;
+    const targetX = p.x - 28 + Math.cos(cd.bobPhase * 0.7) * 12;
+    const targetY = p.y - 36 + Math.sin(cd.bobPhase) * 14;
+    cd.x += (targetX - cd.x) * Math.min(1, dt * 8);
+    cd.y += (targetY - cd.y) * Math.min(1, dt * 8);
+
+    cd.fireCooldown = Math.max(0, cd.fireCooldown - dt);
+    if (cd.fireCooldown <= 0) {
+      const lv = Math.min(this.balance.maxMultishot, Math.max(1, p.upgrades.multishot));
+      cd.fireCooldown = Math.max(0.14, 0.28 - (lv - 1) * 0.008);
+
+      let targetAngle = p.aimAngle;
+      let bestDistSq = Infinity;
+      for (const e of s.enemies) {
+        if (e.x > GAME_WIDTH + 20) continue;
+        const dx = e.x - cd.x;
+        const dy = e.y - cd.y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          targetAngle = Math.atan2(dy, dx);
+        }
+      }
+
+      const spd = 1040;
+      const dmg = 11 + Math.floor((lv - 1) * 1.4);
+      s.playerBullets.push({
+        x: cd.x,
+        y: cd.y,
+        vx: Math.cos(targetAngle) * spd,
+        vy: Math.sin(targetAngle) * spd,
+        radius: 10,
+        damage: dmg,
+        color: '#c084fc',
+        fromForce: false,
+      });
     }
   }
 
@@ -443,7 +530,7 @@ export class GameEngine {
     const muzzleY = p.y + sin * 18;
 
     const count = Math.min(this.balance.maxMultishot, Math.max(1, p.upgrades.multishot));
-    const radius = Math.round(8 * 1.5); // 1.5x enlarged PC bullet (12px)
+    const radius = Math.round(8 * 1.5); // 12px PC bullet
 
     if (count === 1) {
       bullets.push({
@@ -453,11 +540,11 @@ export class GameEngine {
         vy: sin * speed,
         radius,
         damage: 11,
-        color: COLORS.bulletPlayer,
+        color: p.witchId === 'witch_a' ? '#fbbf24' : '#38bdf8',
         fromForce: false,
       });
-    } else if (p.fireMode === 'focused') {
-      // Dense parallel linear stream (scales spacing cleanly up to 15 shots!)
+    } else if (p.witchId === 'witch_b') {
+      // Witch B: Dense parallel linear barrage!
       const spacing = count >= 12 ? 4.4 : count >= 8 ? 5.2 : 6.4;
       const halfSpan = ((count - 1) * spacing) / 2;
       for (let i = 0; i < count; i++) {
@@ -469,12 +556,12 @@ export class GameEngine {
           vy: sin * speed,
           radius,
           damage: 9.5,
-          color: '#7dd3fc',
+          color: '#38bdf8',
           fromForce: false,
         });
       }
     } else {
-      // Symmetric fan spread (wide area coverage up to 15 shots!)
+      // Witch A: Wide symmetric fan spread!
       const step = Math.min(0.095, 0.82 / Math.max(1, count - 1));
       const halfSpan = ((count - 1) * step) / 2;
       for (let i = 0; i < count; i++) {
@@ -486,7 +573,7 @@ export class GameEngine {
           vy: Math.sin(angle) * speed,
           radius,
           damage: 9.5,
-          color: COLORS.bulletPlayer,
+          color: '#fbbf24',
           fromForce: false,
         });
       }
@@ -627,29 +714,32 @@ export class GameEngine {
         accent: '#f43f5e',
         currentLevel: u.bombRateLevel,
       },
-      {
+    ];
+
+    if (!isMaxShot) {
+      options.push({
         id: 'multishot',
-        keyLabel: '2',
-        title: '발사체 수량 증가',
-        subtitle: isMaxShot
-          ? `SHOT MAX (${u.multishot}/${maxShot}) +5000점`
-          : `SHOT  ${u.multishot}발 → ${u.multishot + 1}발 (최대 ${maxShot})`,
-        desc: isMaxShot
-          ? '이미 최대 발사체 수량에 도달했습니다.\n선택 시 보너스 점수 +5000점을 획득합니다.'
-          : '메인 샷의 동시 발사 수량이 +1 증가합니다.\n(좌클릭으로 부채꼴 ↔ 직선 밀집 전환)',
+        keyLabel: String(options.length + 1),
+        title: p.witchId === 'witch_c' ? '레이저 출력 강화' : '발사체 수량 증가',
+        subtitle: `SHOT  ${u.multishot} → ${u.multishot + 1} (최대 ${maxShot})`,
+        desc:
+          p.witchId === 'witch_c'
+            ? '에테르 레이저 굵기·위력과\n크리스탈 드론 화력이 상승합니다.'
+            : '메인 샷의 동시 발사 수량이\n+1 증가합니다.',
         accent: '#38bdf8',
         currentLevel: u.multishot,
-      },
-      {
-        id: 'drone',
-        keyLabel: '3',
-        title: '드론 획득',
-        subtitle: `ORBIT DRONE  ${u.drones}기 → ${u.drones + 1}기`,
-        desc: '기체 주위를 선회하며 가까운 적을\n자동 조준 공격하는 드론을 추가합니다.',
-        accent: '#34d399',
-        currentLevel: u.drones,
-      },
-    ];
+      });
+    }
+
+    options.push({
+      id: 'drone',
+      keyLabel: String(options.length + 1),
+      title: '드론 획득',
+      subtitle: `ORBIT DRONE  ${u.drones}기 → ${u.drones + 1}기`,
+      desc: '기체 주위를 선회하며 가까운 적을\n자동 조준 공격하는 드론을 추가합니다.',
+      accent: '#34d399',
+      currentLevel: u.drones,
+    });
 
     s.upgradeOptions = options;
     s.hoveredUpgradeIndex = -1;
@@ -658,7 +748,7 @@ export class GameEngine {
 
   private updateUpgradeSelection(input: InputState): void {
     const s = this.state;
-    const rects = getUpgradeCardRects();
+    const rects = getUpgradeCardRects(s.upgradeOptions.length);
 
     let hovered = -1;
     for (let i = 0; i < rects.length; i++) {
@@ -675,7 +765,11 @@ export class GameEngine {
     }
     s.hoveredUpgradeIndex = hovered;
 
-    if (input.digitJustPressed !== null && input.digitJustPressed >= 1 && input.digitJustPressed <= 3) {
+    if (
+      input.digitJustPressed !== null &&
+      input.digitJustPressed >= 1 &&
+      input.digitJustPressed <= s.upgradeOptions.length
+    ) {
       const opt = s.upgradeOptions[input.digitJustPressed - 1];
       if (opt) {
         this.applyUpgradeAndNextStage(opt.id);
@@ -1031,13 +1125,19 @@ export class GameEngine {
       }
       canFire = e.x < GAME_WIDTH - 30;
     } else if (e.moveStyle === 'boss_oscillate') {
-      if (e.x > e.targetX) {
-        e.x += (e.targetX - e.x) * Math.min(1, dt * 2.6);
+      // Dynamic Up/Down AND Forward/Backward patrol!
+      const homeX = GAME_WIDTH - 280;
+      if (e.age < 1.35) {
+        e.x += (homeX - e.x) * Math.min(1, dt * 2.8);
       } else {
-        e.y = GAME_HEIGHT / 2 + Math.sin(e.age * (e.phase === 0 ? 1.1 : 1.65)) * 175;
-        e.x = e.targetX + Math.cos(e.age * 0.8) * 35;
+        const t = e.age - 1.35;
+        const speedMult = e.phase === 0 ? 1.0 : 1.3;
+        const desiredY = GAME_HEIGHT / 2 + Math.sin(t * 1.15 * speedMult) * 205;
+        const desiredX = homeX + Math.cos(t * 0.72 * speedMult) * 135;
+        e.x += (desiredX - e.x) * Math.min(1, dt * 3.5);
+        e.y += (desiredY - e.y) * Math.min(1, dt * 3.5);
       }
-      canFire = e.x <= e.targetX + 60;
+      canFire = e.x <= GAME_WIDTH - 90;
     }
 
     if (!canFire) return;
@@ -1119,13 +1219,18 @@ export class GameEngine {
     px: number,
     py: number,
   ): void {
-    // Stage 2, 3+ escalates Boss bullet volume progressively via BalanceConfig
+    // Stage 2, 3+ escalates Boss bullet volume progressively via BalanceConfig,
+    // while enforcing minimum PC-hitbox clearance between adjacent Boss bullets!
     let count = Math.max(1, Math.round(track.count));
-    if (e.role === 'boss') {
-      count = computeBossBulletCount(count, this.state.stageNumber, this.balance);
-    }
+    let effectiveSpreadDeg = track.spreadDeg;
     const bulletRadius = Math.max(3, Math.round(track.radius * this.balance.enemyBulletSizeScale));
-    const spreadRad = (track.spreadDeg * Math.PI) / 180;
+    if (e.role === 'boss') {
+      const boostedCount = computeBossBulletCount(count, this.state.stageNumber, this.balance);
+      const safe = ensureSafeBossSpacing(boostedCount, effectiveSpreadDeg, bulletRadius);
+      count = safe.count;
+      effectiveSpreadDeg = safe.spreadDeg;
+    }
+    const spreadRad = (effectiveSpreadDeg * Math.PI) / 180;
     const stepRad = (track.angleStepDeg * Math.PI) / 180;
 
     // Base keyframes are authored assuming -X is "forward" (left).
@@ -1136,7 +1241,7 @@ export class GameEngine {
       baseRot += toPlayer - Math.PI;
     }
 
-    const isFullRing = track.spreadDeg >= 359;
+    const isFullRing = effectiveSpreadDeg >= 359;
     for (let i = 0; i < count; i++) {
       let offsetRad = 0;
       if (count > 1) {
@@ -1208,10 +1313,10 @@ export class GameEngine {
             : this.balance.bombGainBoss;
       s.player.bombGauge = Math.min(100, s.player.bombGauge + baseBombGain * bombRateMult);
 
-      // Elite enemies alternate deterministically: +SHOT (or GEM at max) -> SHIELD -> +SHOT -> SHIELD!
+      // Elite enemies drop SHIELD at configured probability (default 10%), otherwise +SHOT (or GEM at max)!
       if (e.role === 'elite' && this.balance.eliteDropsShotItem) {
-        const dropShield = this.balance.shieldMaxHp > 0 && s.eliteDropToggle;
-        s.eliteDropToggle = !s.eliteDropToggle;
+        const dropShield =
+          this.balance.shieldMaxHp > 0 && Math.random() * 100 < this.balance.shieldDropChance;
         const isMax = s.player.upgrades.multishot >= this.balance.maxMultishot;
         s.pickups.push({
           x: e.x,

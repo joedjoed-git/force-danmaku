@@ -8,7 +8,14 @@ export interface GameSettings {
 
 export type UpgradeId = 'bomb' | 'multishot' | 'drone';
 
-export type FireMode = 'spread' | 'focused';
+export type WitchId = 'witch_a' | 'witch_b' | 'witch_c';
+
+export interface CrystalDrone {
+  x: number;
+  y: number;
+  bobPhase: number;
+  fireCooldown: number;
+}
 
 export interface UpgradeOption {
   id: UpgradeId;
@@ -57,7 +64,6 @@ export interface InputState {
   isTouchMode: boolean;
   touchMoveDx: number;
   touchMoveDy: number;
-  modeToggleJustPressed: boolean;
   digitJustPressed: number | null;
   forceJustPressed: boolean;
   bombJustPressed: boolean;
@@ -68,6 +74,7 @@ export interface InputState {
 }
 
 export interface Player {
+  witchId: WitchId;
   x: number;
   y: number;
   vx: number;
@@ -75,7 +82,6 @@ export interface Player {
   aimX: number;
   aimY: number;
   aimAngle: number;
-  fireMode: FireMode;
   autoTargetActive: boolean;
   autoTargetX: number;
   autoTargetY: number;
@@ -256,6 +262,7 @@ export interface GameState {
   hoveredUpgradeIndex: number;
   player: Player;
   force: ForcePod;
+  crystalDrone: CrystalDrone | null; // Exclusive companion for Witch C!
   drones: OrbitDrone[];
   playerBullets: PlayerBullet[];
   waveBeams: WaveBeam[];

@@ -3,6 +3,7 @@ import { BalanceModal } from './editor/balanceModal';
 import { LevelEditor } from './editor/levelEditor';
 import { PatternEditor } from './editor/patternEditor';
 import { getStageHpMultiplier } from './game/stage';
+import { WitchId } from './game/types';
 import { FIXED_DT } from './game/constants';
 import { GameEngine } from './game/engine';
 import { InputManager } from './game/input';
@@ -20,6 +21,8 @@ const renderer = new GameRenderer(canvas);
 // Front-end UI elements
 const uiTitle = document.getElementById('ui-title')!;
 const uiStages = document.getElementById('ui-stages')!;
+const uiWitch = document.getElementById('ui-witch')!;
+const uiWitchStageBadge = document.getElementById('ui-witch-stage-badge')!;
 const stageGrid = document.getElementById('fe-stage-grid')!;
 const uiPause = document.getElementById('ui-pause')!;
 const uiPauseStage = document.getElementById('ui-pause-stage')!;
@@ -35,9 +38,16 @@ const optVolumeVal = document.getElementById('opt-volume-val')!;
 const optMute = document.getElementById('opt-mute') as HTMLInputElement;
 const optShake = document.getElementById('opt-shake') as HTMLInputElement;
 
-type SubScreen = 'none' | 'stages' | 'options';
+type SubScreen = 'none' | 'stages' | 'witch' | 'options';
 let activeSubScreen: SubScreen = 'none';
+let pendingStageNumber = 1;
 let editorOpen = false;
+
+function openWitchSelect(stageNumber: number): void {
+  pendingStageNumber = stageNumber;
+  uiWitchStageBadge.textContent = `STAGE ${stageNumber} SORTIE`;
+  activeSubScreen = 'witch';
+}
 
 function renderStageSelectGrid(): void {
   stageGrid.innerHTML = engine.stages
@@ -56,8 +66,7 @@ function renderStageSelectGrid(): void {
   stageGrid.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const stageNum = Number(btn.dataset.stage) || 1;
-      activeSubScreen = 'none';
-      engine.startNewGame(stageNum);
+      openWitchSelect(stageNum);
     });
   });
 }
@@ -135,8 +144,19 @@ renderStageSelectGrid();
 
 // Title Screen Menu buttons
 document.getElementById('btn-title-start')?.addEventListener('click', () => {
+  openWitchSelect(1);
+});
+
+document.querySelectorAll<HTMLButtonElement>('[data-witch]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const witchId = (btn.dataset.witch as WitchId) ?? 'witch_a';
+    activeSubScreen = 'none';
+    engine.startNewGame(pendingStageNumber, witchId);
+  });
+});
+
+document.getElementById('btn-witch-back')?.addEventListener('click', () => {
   activeSubScreen = 'none';
-  engine.startNewGame(1);
 });
 
 document.getElementById('btn-title-stage')?.addEventListener('click', () => {
@@ -237,7 +257,6 @@ document.getElementById('btn-ending-title')?.addEventListener('click', () => {
 
 const btnForce = document.getElementById('btn-force');
 const btnBomb = document.getElementById('btn-bomb');
-const btnMode = document.getElementById('btn-mode');
 const mobileControls = document.getElementById('mobile-controls');
 
 function syncFrontEndUI(): void {
@@ -246,6 +265,7 @@ function syncFrontEndUI(): void {
 
   uiTitle.classList.toggle('hidden', mode !== 'title' || activeSubScreen !== 'none');
   uiStages.classList.toggle('hidden', mode !== 'title' || activeSubScreen !== 'stages');
+  uiWitch.classList.toggle('hidden', mode !== 'title' || activeSubScreen !== 'witch');
   uiPause.classList.toggle('hidden', mode !== 'paused' || activeSubScreen !== 'none');
   uiOptions.classList.toggle('hidden', activeSubScreen !== 'options');
   uiGameOver.classList.toggle('hidden', mode !== 'gameover');
@@ -284,15 +304,6 @@ function syncFrontEndUI(): void {
       btnBomb.textContent = `${pct}%`;
       btnBomb.classList.remove('ready');
       btnBomb.classList.add('cooldown');
-    }
-  }
-  if (btnMode) {
-    if (p.fireMode === 'focused') {
-      btnMode.textContent = '직선';
-      btnMode.classList.add('active');
-    } else {
-      btnMode.textContent = '부채';
-      btnMode.classList.remove('active');
     }
   }
 }

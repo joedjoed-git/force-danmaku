@@ -20,7 +20,6 @@ export class InputManager {
   private touchMoveDx = 0;
   private touchMoveDy = 0;
 
-  private touchModeJustPressed = false;
   private touchForceJustPressed = false;
   private touchBombJustPressed = false;
 
@@ -82,9 +81,6 @@ export class InputManager {
       el.addEventListener('mousedown', tap);
     };
 
-    bindTap('btn-mode', () => {
-      this.touchModeJustPressed = true;
-    });
     bindTap('btn-force', () => {
       this.touchForceJustPressed = true;
     });
@@ -216,13 +212,6 @@ export class InputManager {
     else if (jp(['Digit2', 'Numpad2'])) digitJustPressed = 2;
     else if (jp(['Digit3', 'Numpad3'])) digitJustPressed = 3;
 
-    // On desktop, left-click toggles Spread <-> Focused Linear fire mode!
-    // On mobile, tapping the canvas drags/moves, while tapping #btn-mode toggles fire mode.
-    const modeToggleJustPressed =
-      (!this.isTouchMode && this.mouseLeftJustPressed) ||
-      this.touchModeJustPressed ||
-      jp(['Space', 'KeyC']);
-
     const state: InputState = {
       up: h(['ArrowUp', 'KeyW']),
       down: h(['ArrowDown', 'KeyS']),
@@ -234,7 +223,6 @@ export class InputManager {
       isTouchMode: this.isTouchMode,
       touchMoveDx: this.touchMoveDx,
       touchMoveDy: this.touchMoveDy,
-      modeToggleJustPressed,
       digitJustPressed,
       forceJustPressed:
         jp(['KeyE', 'KeyQ', 'KeyX', 'KeyK']) || this.mouseMiddleJustPressed || this.touchForceJustPressed,
@@ -249,7 +237,6 @@ export class InputManager {
     this.mouseLeftJustPressed = false;
     this.mouseRightJustPressed = false;
     this.mouseMiddleJustPressed = false;
-    this.touchModeJustPressed = false;
     this.touchForceJustPressed = false;
     this.touchBombJustPressed = false;
     this.touchMoveDx = 0;

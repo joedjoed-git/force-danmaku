@@ -226,6 +226,93 @@ body.touch-mode #game-canvas {
   overflow-y: auto;
 }
 
+.fe-witch-card {
+  width: min(96%, 680px);
+}
+
+.fe-witch-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 6px 0;
+}
+
+@media (max-width: 640px) {
+  .fe-witch-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.fe-witch-btn {
+  padding: 16px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #334155;
+  background: #0f172a;
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.fe-witch-btn:hover {
+  transform: translateY(-2px);
+  background: #172554;
+}
+
+.fe-witch-a {
+  border-color: rgba(251, 191, 36, 0.55);
+}
+.fe-witch-a:hover {
+  border-color: #fbbf24;
+}
+.fe-witch-a .fe-w-tag {
+  color: #fbbf24;
+}
+
+.fe-witch-b {
+  border-color: rgba(56, 189, 248, 0.55);
+}
+.fe-witch-b:hover {
+  border-color: #38bdf8;
+}
+.fe-witch-b .fe-w-tag {
+  color: #38bdf8;
+}
+
+.fe-witch-c {
+  border-color: rgba(192, 132, 252, 0.55);
+}
+.fe-witch-c:hover {
+  border-color: #c084fc;
+}
+.fe-witch-c .fe-w-tag {
+  color: #c084fc;
+}
+
+.fe-w-tag {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.fe-w-name {
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.fe-w-desc {
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+
 .fe-ending-card {
   width: min(94%, 520px);
   border-color: rgba(251, 191, 36, 0.55);
