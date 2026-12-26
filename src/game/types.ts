@@ -80,6 +80,7 @@ export interface Player {
   autoTargetY: number;
   fireCooldown: number;
   invulnTimer: number;
+  hitFlash: number;
   lives: number;
   bombGauge: number; // 0..100%
   alive: boolean;
@@ -242,6 +243,29 @@ export interface BossDeathSeq {
   flashAlpha: number;
 }
 
+export interface PlayerDeathDust {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  twinkleOffset: number;
+  swayAmp: number;
+}
+
+export interface PlayerDeathSeq {
+  x: number;
+  y: number;
+  timer: number;
+  duration: number;
+  flashAlpha: number;
+  dustBurstDone: boolean;
+  dust: PlayerDeathDust[];
+}
+
 export interface GameState {
   mode: GameMode;
   stageNumber: number;
@@ -252,11 +276,14 @@ export interface GameState {
   graze: number;
   chain: number;
   chainTimer: number;
+  hitstopTimer: number;
+  playerHitFlash: number;
   shakeTimer: number;
   shakeIntensity: number;
   warningTimer: number;
   bossSpawned: boolean;
   bossDeathSeq: BossDeathSeq | null;
+  playerDeathSeq: PlayerDeathSeq | null;
   eliteDropToggle: boolean;
   stageEventIndex: number;
   nextEnemyId: number;

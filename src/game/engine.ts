@@ -10,7 +10,7 @@ import {
 } from './patternData';
 import { ensureSafeBossSpacing, fireAimedFan, fireCrossSpiral } from './patterns';
 import { createEnemyFromDef, loadStages, StageDef } from './stage';
-import { Enemy, GameSettings, GameState, InputState, Star, UpgradeId, UpgradeOption, WitchId } from './types';
+import { Enemy, GameSettings, GameState, InputState, PlayerDeathDust, Star, UpgradeId, UpgradeOption, WitchId } from './types';
 
 function createStars(): Star[] {
   const stars: Star[] = [];
@@ -42,11 +42,14 @@ export function createInitialState(
     graze: 0,
     chain: 0,
     chainTimer: 0,
+    hitstopTimer: 0,
+    playerHitFlash: 0,
     shakeTimer: 0,
     shakeIntensity: 0,
     warningTimer: 0,
     bossSpawned: false,
     bossDeathSeq: null,
+    playerDeathSeq: null,
     eliteDropToggle: false,
     stageEventIndex: 0,
     nextEnemyId: 1,
@@ -67,6 +70,7 @@ export function createInitialState(
       autoTargetY: PLAYER_CONFIG.startY,
       fireCooldown: 0,
       invulnTimer: 1.5,
+      hitFlash: 0,
       lives: PLAYER_CONFIG.startingLives,
       bombGauge: 0,
       alive: true,
@@ -263,7 +267,7 @@ export class GameEngine {
     }
 
     // Playing mode
-    if (input.pauseJustPressed) {
+    if (input.pauseJustPressed && !s.playerDeathSeq) {
       s.mode = 'paused';
       return;
     }
@@ -272,12 +276,36 @@ export class GameEngine {
       return;
     }
 
-    s.stageTime += dt;
-    s.scrollX += 140 * dt;
-
     if (s.shakeTimer > 0) {
       s.shakeTimer = Math.max(0, s.shakeTimer - dt);
     }
+    if (s.playerHitFlash > 0) {
+      s.playerHitFlash = Math.max(0, s.playerHitFlash - dt * 1.9);
+    }
+
+    // Impact hitstop freeze frame so player immediately feels every hit!
+    if (s.hitstopTimer > 0) {
+      s.hitstopTimer = Math.max(0, s.hitstopTimer - dt);
+      return;
+    }
+
+    // Dramatic slow-motion during player luminous dust disintegration!
+    if (s.playerDeathSeq) {
+      const slowDt = dt * 0.16;
+      s.scrollX += 140 * slowDt;
+      this.updatePlayerDeathSeq(dt);
+      this.updatePlayerBullets(slowDt);
+      this.updateEnemies(slowDt);
+      this.updateEnemyBullets(slowDt);
+      this.updateBombWaves(slowDt);
+      this.updateParticles(dt * 0.65);
+      this.updateFloatingTexts(dt);
+      return;
+    }
+
+    s.stageTime += dt;
+    s.scrollX += 140 * dt;
+
     if (s.warningTimer > 0) {
       s.warningTimer = Math.max(0, s.warningTimer - dt);
     }
@@ -356,6 +384,9 @@ export class GameEngine {
 
     if (p.invulnTimer > 0) {
       p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+    }
+    if (p.hitFlash > 0) {
+      p.hitFlash = Math.max(0, p.hitFlash - dt);
     }
 
     // Slow passive natural Bomb gauge recharge
@@ -1642,21 +1673,192 @@ export class GameEngine {
   private onPlayerHit(): void {
     const s = this.state;
     const p = s.player;
+    if (!p.alive || s.playerDeathSeq) return;
 
     p.lives -= 1;
     s.chain = 0;
-    this.addShake(0.45, 13);
-    this.sound.playerHit();
-    this.spawnBurst(p.x, p.y, '#f43f5e', 30, 300);
+    s.playerHitFlash = 1.0;
+    p.hitFlash = 0.45;
 
-    // Clear nearby bullets for fair recovery
-    s.enemyBullets = s.enemyBullets.filter((b) => Math.hypot(b.x - p.x, b.y - p.y) > 220);
+    // Clear nearby bullets with sparks for fair visual breathing room
+    const clearRadius = p.lives <= 0 ? 320 : 250;
+    const kept = [];
+    for (const b of s.enemyBullets) {
+      if (Math.hypot(b.x - p.x, b.y - p.y) <= clearRadius) {
+        this.spawnSpark(b.x, b.y, '#fda4af', 2);
+      } else {
+        kept.push(b);
+      }
+    }
+    s.enemyBullets = kept;
+
+    // Vivid crimson + white impact bursts & shockwave rings
+    this.spawnBurst(p.x, p.y, '#f43f5e', 34, 340);
+    this.spawnBurst(p.x, p.y, '#ffffff', 16, 220);
+    s.particles.push(
+      {
+        x: p.x,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        size: 24,
+        color: '#f43f5e',
+        life: 0.42,
+        maxLife: 0.42,
+        shape: 'ring',
+      },
+      {
+        x: p.x,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        size: 12,
+        color: '#ffffff',
+        life: 0.3,
+        maxLife: 0.3,
+        shape: 'ring',
+      },
+    );
 
     if (p.lives <= 0) {
+      // Fatal hit: begin dramatic glowing light -> dust disintegration sequence!
       p.alive = false;
-      s.mode = 'gameover';
+      s.waveBeams.length = 0;
+      s.drones.length = 0;
+      s.force.active = false;
+      s.hitstopTimer = 0.12;
+      this.addShake(0.6, 18);
+      this.sound.playerDeath();
+
+      const dust: PlayerDeathDust[] = [];
+      const palette = ['#ffffff', '#fef08a', '#bae6fd', '#fde68a', '#f9a8d4'];
+      // Initial rising motes as body starts glowing
+      for (let i = 0; i < 36; i++) {
+        const ox = (Math.random() - 0.5) * 52;
+        const oy = (Math.random() - 0.5) * 44;
+        const maxLife = 1.1 + Math.random() * 0.9;
+        dust.push({
+          x: p.x + ox,
+          y: p.y + oy,
+          vx: (Math.random() - 0.5) * 28 + 10,
+          vy: -24 - Math.random() * 55,
+          size: 1.8 + Math.random() * 2.8,
+          color: palette[Math.floor(Math.random() * palette.length)],
+          life: maxLife,
+          maxLife,
+          twinkleOffset: Math.random() * Math.PI * 2,
+          swayAmp: 10 + Math.random() * 20,
+        });
+      }
+
+      s.playerDeathSeq = {
+        x: p.x,
+        y: p.y,
+        timer: 0,
+        duration: 2.65,
+        flashAlpha: 0.72,
+        dustBurstDone: false,
+        dust,
+      };
     } else {
+      s.hitstopTimer = 0.095;
+      this.addShake(0.5, 15);
+      this.sound.playerHit();
       p.invulnTimer = PLAYER_CONFIG.invulnDuration;
+      this.addFloatingText(
+        p.x,
+        p.y - 36,
+        p.lives === 1 ? 'HIT! LAST LIFE!' : 'HIT! -1 LIFE',
+        p.lives === 1 ? '#fde047' : '#fda4af',
+      );
+    }
+  }
+
+  private updatePlayerDeathSeq(dt: number): void {
+    const s = this.state;
+    const seq = s.playerDeathSeq;
+    if (!seq) return;
+
+    seq.timer += dt;
+    if (seq.flashAlpha > 0) {
+      seq.flashAlpha = Math.max(0, seq.flashAlpha - dt * 1.35);
+    }
+
+    // At peak radiance (t = 0.48s), body dissolves into a cloud of glowing light dust!
+    if (!seq.dustBurstDone && seq.timer >= 0.48) {
+      seq.dustBurstDone = true;
+      seq.flashAlpha = Math.max(seq.flashAlpha, 0.78);
+      this.addShake(0.35, 9);
+
+      const palette = ['#ffffff', '#fef08a', '#bae6fd', '#fde68a', '#e0f2fe', '#fbcfe8'];
+      for (let i = 0; i < 150; i++) {
+        // Sample particles from witch silhouette region so she visibly crumbles into dust
+        const angle = Math.random() * Math.PI * 2;
+        const rad = Math.sqrt(Math.random());
+        const ox = Math.cos(angle) * 32 * rad;
+        const oy = Math.sin(angle) * 26 * rad;
+        const burstSpd = 18 + Math.random() * 95;
+        const maxLife = 1.15 + Math.random() * 1.15;
+        seq.dust.push({
+          x: seq.x + ox,
+          y: seq.y + oy,
+          vx: Math.cos(angle) * burstSpd * 0.7 + 14 + (Math.random() - 0.5) * 25,
+          vy: Math.sin(angle) * burstSpd * 0.45 - 32 - Math.random() * 78,
+          size: 1.6 + Math.random() * 3.6,
+          color: palette[Math.floor(Math.random() * palette.length)],
+          life: maxLife,
+          maxLife,
+          twinkleOffset: Math.random() * Math.PI * 2,
+          swayAmp: 12 + Math.random() * 28,
+        });
+      }
+
+      // Radiant expanding rings on dissolution
+      s.particles.push(
+        {
+          x: seq.x,
+          y: seq.y,
+          vx: 0,
+          vy: 0,
+          size: 20,
+          color: '#fef08a',
+          life: 0.7,
+          maxLife: 0.7,
+          shape: 'ring',
+        },
+        {
+          x: seq.x,
+          y: seq.y,
+          vx: 0,
+          vy: 0,
+          size: 12,
+          color: '#ffffff',
+          life: 0.52,
+          maxLife: 0.52,
+          shape: 'ring',
+        },
+      );
+    }
+
+    // Drift, gently sway, and fade all light dust motes
+    const nextDust = [];
+    for (const d of seq.dust) {
+      d.life -= dt;
+      if (d.life <= 0) continue;
+      const sway = Math.sin(seq.timer * 4.5 + d.twinkleOffset) * d.swayAmp;
+      d.x += (d.vx + sway) * dt;
+      d.y += d.vy * dt;
+      // Gentle air drag on horizontal velocity, slight buoyant float upward
+      d.vx *= Math.pow(0.45, dt);
+      d.vy = d.vy * Math.pow(0.75, dt) - 14 * dt;
+      nextDust.push(d);
+    }
+    seq.dust = nextDust;
+
+    // Complete -> show Game Over overlay cleanly
+    if (seq.timer >= seq.duration) {
+      s.playerDeathSeq = null;
+      s.mode = 'gameover';
     }
   }
 

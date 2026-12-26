@@ -44,6 +44,7 @@ export class GameRenderer {
     }
     this.drawEnemyBullets(state);
     this.drawParticles(state);
+    this.drawPlayerDeathSeq(state);
     this.drawFloatingTexts(state);
 
     // Final boss explosion white flash overlay
@@ -52,9 +53,16 @@ export class GameRenderer {
       ctx.fillRect(-40, -40, GAME_WIDTH + 80, GAME_HEIGHT + 80);
     }
 
+    // Player death radiant white-gold flash overlay
+    if (state.playerDeathSeq && state.playerDeathSeq.flashAlpha > 0) {
+      ctx.fillStyle = `rgba(255, 252, 235, ${state.playerDeathSeq.flashAlpha})`;
+      ctx.fillRect(-40, -40, GAME_WIDTH + 80, GAME_HEIGHT + 80);
+    }
+
     ctx.restore();
 
-    // Unshaken UI layer
+    // Unshaken UI & Damage Vignette layer
+    this.drawPlayerHitOverlay(state);
     if (state.mode !== 'title') {
       this.drawHUD(state);
     }
@@ -112,13 +120,44 @@ export class GameRenderer {
     const ctx = this.ctx;
     const p = state.player;
 
-    // Blink during invulnerability
-    if (p.invulnTimer > 0 && Math.floor(p.invulnTimer * 18) % 2 === 0) {
-      return;
-    }
+    const isInvuln = p.invulnTimer > 0;
+    const isHitRecoiling = p.hitFlash > 0;
+    const blinkDim = isInvuln && Math.floor(p.invulnTimer * 18) % 2 === 0;
 
     ctx.save();
-    ctx.translate(p.x, p.y);
+    const jitterX = isHitRecoiling ? (Math.random() - 0.5) * 9 : 0;
+    const jitterY = isHitRecoiling ? (Math.random() - 0.5) * 9 : 0;
+    ctx.translate(p.x + jitterX, p.y + jitterY);
+
+    // Invulnerability / Hit recoil barrier ring so player always perceives hit & recovery clearly
+    if (isInvuln || isHitRecoiling) {
+      const ringPulse = 1 + Math.sin(state.stageTime * 22) * 0.08;
+      ctx.save();
+      if (isHitRecoiling) {
+        const hf = Math.min(1, p.hitFlash / 0.45);
+        const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, 46);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${0.7 * hf})`);
+        grad.addColorStop(0.5, `rgba(244, 63, 94, ${0.65 * hf})`);
+        grad.addColorStop(1, 'rgba(244, 63, 94, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, 46, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = isHitRecoiling
+        ? 'rgba(254, 202, 202, 0.95)'
+        : `rgba(186, 230, 253, ${0.35 + (blinkDim ? 0.15 : 0.4)})`;
+      ctx.lineWidth = isHitRecoiling ? 3 : 2;
+      ctx.setLineDash(isHitRecoiling ? [] : [8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 34 * ringPulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (blinkDim && !isHitRecoiling) {
+      ctx.globalAlpha = 0.36;
+    }
 
     const witchSprite = this.assets.assets.playerWitch;
     if (witchSprite) {
@@ -206,6 +245,201 @@ export class GameRenderer {
     ctx.beginPath();
     ctx.arc(0, 0, hr * 0.55, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.restore();
+  }
+
+  private drawPlayerHitOverlay(state: GameState): void {
+    const hf = state.playerHitFlash;
+    if (hf <= 0) return;
+
+    const ctx = this.ctx;
+    ctx.save();
+
+    // 1) Crisp crimson radial vignette around the entire viewport edges
+    const grad = ctx.createRadialGradient(
+      GAME_WIDTH * 0.5,
+      GAME_HEIGHT * 0.5,
+      GAME_HEIGHT * 0.28,
+      GAME_WIDTH * 0.5,
+      GAME_HEIGHT * 0.5,
+      GAME_WIDTH * 0.65,
+    );
+    grad.addColorStop(0, 'rgba(225, 29, 72, 0)');
+    grad.addColorStop(0.65, `rgba(225, 29, 72, ${0.22 * hf})`);
+    grad.addColorStop(1, `rgba(225, 29, 72, ${0.68 * hf})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+    // 2) Sharp initial impact flash on the very first frames of getting hit
+    if (hf > 0.72) {
+      const spike = (hf - 0.72) / 0.28;
+      ctx.fillStyle = `rgba(255, 228, 230, ${0.34 * spike})`;
+      ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    }
+
+    // 3) Vivid crimson border frame pulse
+    ctx.strokeStyle = `rgba(244, 63, 94, ${0.85 * hf})`;
+    ctx.lineWidth = 10 * hf;
+    ctx.strokeRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+    ctx.restore();
+  }
+
+  private drawPlayerDeathSeq(state: GameState): void {
+    const seq = state.playerDeathSeq;
+    if (!seq) return;
+
+    const ctx = this.ctx;
+    const t = seq.timer;
+
+    // 1) Subtle atmospheric dim so the luminous disintegration stands out unmistakably
+    const dimAlpha = Math.min(0.56, t * 0.45);
+    ctx.save();
+    ctx.fillStyle = `rgba(4, 6, 16, ${dimAlpha})`;
+    ctx.fillRect(-40, -40, GAME_WIDTH + 80, GAME_HEIGHT + 80);
+
+    // 2) Radiant Light Awakening & Silhouette Dissolve (0.0s ~ 1.15s)
+    if (t < 1.15) {
+      ctx.save();
+      const tremble = t < 0.48 ? (1 - t / 0.48) * 6 + 2 : 0;
+      const tx = seq.x + (Math.random() - 0.5) * tremble;
+      const ty = seq.y + (Math.random() - 0.5) * tremble;
+      ctx.translate(tx, ty);
+
+      // Rotating luminous god-rays radiating from the witch
+      const rayStrength = t < 0.48 ? Math.min(1, t / 0.35) : Math.max(0, 1 - (t - 0.48) / 0.65);
+      if (rayStrength > 0.01) {
+        ctx.save();
+        ctx.rotate(t * 0.65);
+        const rayCount = 12;
+        for (let i = 0; i < rayCount; i++) {
+          const angle = (i * Math.PI * 2) / rayCount;
+          const rayLen = (75 + (i % 2) * 55 + t * 90) * rayStrength;
+          const halfW = 5 + (i % 3) * 3;
+          ctx.save();
+          ctx.rotate(angle);
+          const rg = ctx.createLinearGradient(0, 0, rayLen, 0);
+          rg.addColorStop(0, `rgba(255, 253, 240, ${0.85 * rayStrength})`);
+          rg.addColorStop(0.5, `rgba(254, 240, 138, ${0.42 * rayStrength})`);
+          rg.addColorStop(1, 'rgba(186, 230, 253, 0)');
+          ctx.fillStyle = rg;
+          ctx.beginPath();
+          ctx.moveTo(0, -halfW * 0.35);
+          ctx.lineTo(rayLen, -halfW);
+          ctx.lineTo(rayLen, halfW);
+          ctx.lineTo(0, halfW * 0.35);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+
+        // Soft vertical pillar of starlight right at dissolution peak
+        if (t >= 0.32 && t < 1.05) {
+          const pillarAlpha = t < 0.52 ? (t - 0.32) / 0.2 : Math.max(0, 1 - (t - 0.52) / 0.53);
+          const pillarW = 28 + pillarAlpha * 44;
+          const pg = ctx.createLinearGradient(-pillarW, 0, pillarW, 0);
+          pg.addColorStop(0, 'rgba(186, 230, 253, 0)');
+          pg.addColorStop(0.5, `rgba(255, 255, 255, ${0.65 * pillarAlpha})`);
+          pg.addColorStop(1, 'rgba(186, 230, 253, 0)');
+          ctx.fillStyle = pg;
+          ctx.fillRect(-pillarW, -GAME_HEIGHT, pillarW * 2, GAME_HEIGHT * 2);
+        }
+      }
+
+      // Fading Witch Sprite (dissolves cleanly between 0.38s and 0.68s)
+      const spriteAlpha = t < 0.38 ? 1 : Math.max(0, 1 - (t - 0.38) / 0.3);
+      if (spriteAlpha > 0.01) {
+        const witchSprite = this.assets.assets.playerWitch;
+        ctx.save();
+        ctx.globalAlpha = spriteAlpha;
+        if (witchSprite) {
+          ctx.imageSmoothingEnabled = false;
+          const drawW = 72;
+          const drawH = 54;
+          ctx.drawImage(witchSprite, -drawW * 0.5, -drawH * 0.54, drawW, drawH);
+        } else {
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(0, 0, 18, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Blinding white-gold core bloom engulfing the witch before turning to dust
+      const bloomIntensity = t < 0.48 ? Math.min(1, t / 0.42) : Math.max(0, 1 - (t - 0.48) / 0.55);
+      if (bloomIntensity > 0.01) {
+        const bloomR = 36 + (t < 0.48 ? t * 95 : 46 + (t - 0.48) * 110);
+        const bg = ctx.createRadialGradient(0, 0, 2, 0, 0, bloomR);
+        bg.addColorStop(0, `rgba(255, 255, 255, ${0.98 * bloomIntensity})`);
+        bg.addColorStop(0.35, `rgba(254, 249, 195, ${0.78 * bloomIntensity})`);
+        bg.addColorStop(0.7, `rgba(186, 230, 253, ${0.32 * bloomIntensity})`);
+        bg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(0, 0, bloomR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    // 3) Glowing Light Dust Motes drifting & twinkling as the witch vanishes
+    for (const d of seq.dust) {
+      const lifeRatio = Math.max(0, d.life / d.maxLife);
+      const twinkle = 0.58 + 0.42 * Math.sin(t * 16 + d.twinkleOffset);
+      const alpha = lifeRatio * twinkle;
+      const r = d.size * (0.45 + lifeRatio * 0.55);
+
+      ctx.save();
+      ctx.translate(d.x, d.y);
+
+      // Soft luminous outer halo
+      ctx.globalAlpha = alpha * 0.42;
+      ctx.fillStyle = d.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crisp bright dust core
+      ctx.globalAlpha = Math.min(1, alpha * 1.15);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(0.9, r * 0.9), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tiny 4-point star sparkle on larger motes
+      if (d.size > 3.1 && lifeRatio > 0.25) {
+        const arm = r * 2.8 * twinkle;
+        ctx.strokeStyle = d.color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-arm, 0);
+        ctx.lineTo(arm, 0);
+        ctx.moveTo(0, -arm);
+        ctx.lineTo(0, arm);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // 4) Subtle dramatic defeat cue before Game Over overlay appears
+    if (t > 1.05) {
+      const textAlpha = Math.min(1, (t - 1.05) / 0.45) * Math.max(0, 1 - Math.max(0, t - 2.25) / 0.4);
+      ctx.save();
+      ctx.globalAlpha = textAlpha;
+      ctx.textAlign = 'center';
+      ctx.font = '800 32px ui-monospace, SFMono-Regular, Consolas, monospace';
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText('FALLEN INTO LIGHT', GAME_WIDTH * 0.5, GAME_HEIGHT * 0.44);
+      ctx.font = '600 15px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText('마녀의 빛이 흩어졌습니다...', GAME_WIDTH * 0.5, GAME_HEIGHT * 0.44 + 32);
+      ctx.restore();
+    }
 
     ctx.restore();
   }
@@ -1004,7 +1238,12 @@ export class GameRenderer {
     ctx.fillStyle = '#94a3b8';
     ctx.fillText(`HI ${state.highScore.toString().padStart(8, '0')}`, GAME_WIDTH - 22, 26);
 
-    ctx.fillStyle = '#f43f5e';
+    const lifeHitFlash = state.playerHitFlash > 0;
+    if (lifeHitFlash) {
+      ctx.fillStyle = `rgba(244, 63, 94, ${0.35 * state.playerHitFlash})`;
+      ctx.fillRect(GAME_WIDTH - 190, 32, 174, 22);
+    }
+    ctx.fillStyle = lifeHitFlash && Math.floor(state.playerHitFlash * 16) % 2 === 0 ? '#ffffff' : '#f43f5e';
     ctx.fillText(`LIFE  ${'◆ '.repeat(Math.max(0, p.lives)).trim() || '—'}`, GAME_WIDTH - 22, 48);
 
     // Bomb Charge Gauge Bar (top-right)

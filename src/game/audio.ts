@@ -89,7 +89,23 @@ export class SoundEngine {
   }
 
   public playerHit(): void {
-    this.tone(140, 32, 0.45, 'sawtooth', 0.18);
+    // Punchy unmistakable impact: sharp crack + heavy sub-thump + warning drop
+    this.tone(540, 120, 0.14, 'square', 0.14);
+    this.tone(165, 34, 0.42, 'sawtooth', 0.22);
+    setTimeout(() => this.tone(310, 150, 0.22, 'triangle', 0.12), 75);
+  }
+
+  public playerDeath(): void {
+    // Fatal impact followed by luminous crystalline dissolution into light dust
+    this.tone(150, 28, 0.72, 'sawtooth', 0.24);
+    this.tone(380, 72, 0.42, 'square', 0.14);
+    // Shimmering ethereal chimes as character turns to glowing dust
+    const shimmer = [784, 1046.5, 1318.5, 1568, 2093];
+    shimmer.forEach((freq, idx) => {
+      setTimeout(() => {
+        this.tone(freq, freq * 1.03, 0.65, 'sine', 0.085);
+      }, 280 + idx * 145);
+    });
   }
 
   public bomb(): void {
