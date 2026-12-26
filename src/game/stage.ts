@@ -378,6 +378,8 @@ export function createEnemyFromDef(
     phase: 0,
     maxPhases: phases,
     phaseHp,
+    transformTimer: 0,
+    transformDuration: 2.2,
     targetX: def.role === 'boss' ? GAME_WIDTH - 230 : GAME_WIDTH - 245,
     targetY: y,
   };

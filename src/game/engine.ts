@@ -1158,6 +1158,47 @@ export class GameEngine {
   }
 
   private updateEnemyBehavior(e: Enemy, dt: number, px: number, py: number): void {
+    // 0) Invulnerable Boss Phase 1 -> 2 Transformation Sequence!
+    if (e.transformTimer > 0) {
+      e.transformTimer = Math.max(0, e.transformTimer - dt);
+      const progress = 1 - e.transformTimer / Math.max(0.1, e.transformDuration);
+      // Smoothly refill Boss HP bar from 0% -> 100% during transformation
+      e.hp = Math.max(1, Math.round(e.maxHp * progress));
+      // Hold & steady near arena center-right while rearing up
+      const holdX = GAME_WIDTH - 270;
+      const holdY = GAME_HEIGHT / 2;
+      e.x += (holdX - e.x) * Math.min(1, dt * 3.0);
+      e.y += (holdY - e.y) * Math.min(1, dt * 3.0);
+
+      // Swirling crimson-lunar energy sparks during transformation
+      if (Math.random() < 0.55) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = e.radius * (0.6 + Math.random() * 0.7);
+        this.spawnSpark(
+          e.x + Math.cos(ang) * dist,
+          e.y + Math.sin(ang) * dist,
+          Math.random() < 0.5 ? '#f43f5e' : '#fef08a',
+          1,
+        );
+      }
+
+      if (e.transformTimer <= 0) {
+        e.hp = e.maxHp;
+        this.addShake(0.35, 11);
+        this.spawnBurst(e.x, e.y, '#f43f5e', 34, 340);
+        this.state.bombWaves.push({
+          x: e.x,
+          y: e.y,
+          radius: 20,
+          maxRadius: 340,
+          life: 0.42,
+          maxLife: 0.42,
+        });
+        this.addFloatingText(e.x, e.y - e.radius - 20, 'WEREWOLF AWAKENED!', '#fda4af');
+      }
+      return;
+    }
+
     // 1) Movement driven by MonsterDef.moveStyle
     let canFire = false;
     if (e.moveStyle === 'sine') {
@@ -1340,26 +1381,37 @@ export class GameEngine {
 
   private damageEnemy(e: Enemy, amount: number): void {
     if (e.hp <= 0) return;
+    // Completely INVULNERABLE while transforming between phases!
+    if (e.transformTimer > 0) {
+      if (Math.random() < 0.25) {
+        this.spawnSpark(e.x - e.radius * 0.6, e.y + (Math.random() - 0.5) * 40, '#fef08a', 1);
+      }
+      return;
+    }
     e.hp -= amount;
     e.hitFlash = 0.06;
 
     if (e.hp <= 0) {
-      // Boss phase transition!
+      // Boss phase transition -> enter invulnerable Transformation Sequence!
       if (e.role === 'boss' && e.phase + 1 < e.maxPhases) {
         e.phase += 1;
-        e.hp = e.phaseHp[e.phase];
         e.maxHp = e.phaseHp[e.phase];
+        e.hp = 1; // Refills smoothly 0% -> 100% during transformTimer
+        e.transformDuration = 2.2;
+        e.transformTimer = 2.2;
         e.patternStep = 0;
-        e.fireTimer = 0.9;
+        e.patternFrame = 0;
+        e.fireTimer = 1.0;
         this.state.player.bombGauge = Math.min(
           100,
           this.state.player.bombGauge + this.balance.bombGainBoss,
         );
         this.cancelAllEnemyBullets(100);
-        this.addShake(0.4, 10);
+        this.addShake(0.45, 11);
         this.sound.bossPhaseBreak();
+        this.sound.bossTransformHowl();
         this.spawnBurst(e.x, e.y, COLORS.enemyBulletAmber, 34, 340);
-        this.addFloatingText(e.x, e.y - 60, `PHASE BREAK! (+${this.balance.bombGainBoss}% BOMB)`, '#fbbf24');
+        this.addFloatingText(e.x, e.y - 72, 'TRANSFORMING... (INVULNERABLE)', '#fbbf24');
         return;
       }
 

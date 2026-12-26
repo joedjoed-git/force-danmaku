@@ -220,31 +220,40 @@ export class GameRenderer {
     const jy = (Math.random() - 0.5) * jitter * 2;
     const r = seq.radius;
     const flash = Math.floor(seq.timer * 24) % 2 === 0;
+    const wolfP2 = this.assets.assets.bossWolfP2;
 
     ctx.save();
     ctx.translate(seq.x + jx, seq.y + jy);
     ctx.rotate((Math.random() - 0.5) * 0.14);
 
-    // Shaking dying Boss hull flickering white/crimson before final blast
-    ctx.fillStyle = flash ? '#ffffff' : '#1e293b';
-    ctx.strokeStyle = flash ? '#fef08a' : seq.color;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.96, 0);
-    ctx.lineTo(-r * 0.28, -r * 0.86);
-    ctx.lineTo(r * 0.78, -r * 0.6);
-    ctx.lineTo(r * 0.54, 0);
-    ctx.lineTo(r * 0.78, r * 0.6);
-    ctx.lineTo(-r * 0.28, r * 0.86);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    if (wolfP2) {
+      ctx.imageSmoothingEnabled = false;
+      const drawW = Math.round(r * 2.2);
+      const drawH = Math.round(drawW * (wolfP2.height / wolfP2.width));
+      ctx.globalAlpha = flash ? 0.55 : 0.95;
+      ctx.drawImage(wolfP2, -Math.round(drawW / 2), -Math.round(drawH / 2), drawW, drawH);
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.fillStyle = flash ? '#ffffff' : '#1e293b';
+      ctx.strokeStyle = flash ? '#fef08a' : seq.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.96, 0);
+      ctx.lineTo(-r * 0.28, -r * 0.86);
+      ctx.lineTo(r * 0.78, -r * 0.6);
+      ctx.lineTo(r * 0.54, 0);
+      ctx.lineTo(r * 0.78, r * 0.6);
+      ctx.lineTo(-r * 0.28, r * 0.86);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
 
     // Overloading glowing core expanding right before detonation
-    const coreScale = 0.28 + (seq.timer / 1.75) * 0.55;
+    const coreScale = 0.24 + (seq.timer / 1.75) * 0.52;
     ctx.fillStyle = flash ? '#ffffff' : '#fbbf24';
     ctx.beginPath();
-    ctx.arc(-r * 0.14, 0, r * coreScale, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * coreScale, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
@@ -710,44 +719,91 @@ export class GameRenderer {
       ctx.fill();
       ctx.stroke();
     } else if (e.shape === 'boss_hex') {
-      const outerColor = e.phase === 0 ? e.color : '#a855f7';
-      ctx.save();
-      ctx.rotate(e.age * (e.phase === 0 ? 0.6 : -1.1));
-      ctx.strokeStyle = flash ? '#ffffff' : outerColor;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const a = (i * Math.PI) / 3;
-        const rr = r * 1.14;
-        if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
-        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      const wolfP1 = this.assets.assets.bossWolfP1;
+      const wolfP2 = this.assets.assets.bossWolfP2;
+
+      if (wolfP1 && wolfP2) {
+        ctx.imageSmoothingEnabled = false;
+
+        if (e.transformTimer > 0) {
+          // Dramatic Phase 1 -> Phase 2 Invulnerable Transformation FX!
+          const prog = 1 - e.transformTimer / Math.max(0.1, e.transformDuration);
+          const shakeMag = 5 + Math.sin(prog * Math.PI) * 9;
+          const jx = (Math.random() - 0.5) * shakeMag;
+          const jy = (Math.random() - 0.5) * shakeMag;
+
+          // Crimson-lunar vertical energy pillar
+          const pillarW = Math.round(r * (1.2 + Math.sin(prog * Math.PI) * 1.1));
+          ctx.fillStyle = `rgba(244, 63, 94, ${0.18 + Math.sin(prog * Math.PI) * 0.25})`;
+          ctx.fillRect(-pillarW / 2, -GAME_HEIGHT, pillarW, GAME_HEIGHT * 2);
+
+          // Invulnerable barrier ring pulsing around transforming Boss
+          ctx.strokeStyle = prog > 0.5 ? '#fde047' : '#f43f5e';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * (1.05 + Math.sin(e.age * 20) * 0.08), 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Cross-morph: 4-legged Wolf (first half) -> flash surge -> towering 2-legged Werewolf (second half)!
+          const drawP1 = prog < 0.55;
+          const img = drawP1 ? wolfP1 : wolfP2;
+          const baseScale = drawP1 ? 2.3 : 2.25;
+          const morphStretch = drawP1 ? 1 + prog * 0.25 : 0.85 + prog * 0.2;
+          const drawW = Math.round(r * baseScale);
+          const drawH = Math.round(drawW * (img.height / img.width) * morphStretch);
+
+          ctx.save();
+          ctx.translate(jx, jy);
+          ctx.drawImage(img, -Math.round(drawW / 2), -Math.round(drawH / 2), drawW, drawH);
+
+          // White energy morph flash right at the midpoint of transformation
+          const midPeak = Math.max(0, 1 - Math.abs(prog - 0.55) * 6);
+          if (midPeak > 0) {
+            ctx.fillStyle = `rgba(255, 250, 240, ${midPeak * 0.85})`;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * (0.9 + midPeak * 0.6), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        } else {
+          // Normal Phase 1 (Quadruped Wolf) or Phase 2 (Bipedal Werewolf)
+          const isP2 = e.phase >= 1;
+          const img = isP2 ? wolfP2 : wolfP1;
+          const bobY = Math.round(Math.sin(e.age * (isP2 ? 5.5 : 7.5)) * (isP2 ? 5 : 4));
+          const drawW = Math.round(r * (isP2 ? 2.25 : 2.35));
+          const drawH = Math.round(drawW * (img.height / img.width));
+
+          // Phase 2 blazing crimson-moon aura behind the bipedal Werewolf
+          if (isP2) {
+            ctx.fillStyle = 'rgba(225, 29, 72, 0.2)';
+            ctx.beginPath();
+            ctx.arc(0, bobY, r * (1.12 + Math.sin(e.age * 8) * 0.06), 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          if (flash) {
+            ctx.globalAlpha = 0.65;
+          }
+          ctx.drawImage(img, -Math.round(drawW / 2), -Math.round(drawH / 2) + bobY, drawW, drawH);
+          ctx.globalAlpha = 1;
+        }
+      } else {
+        // Fallback geometric Boss while loading
+        const outerColor = e.phase === 0 ? e.color : '#a855f7';
+        ctx.fillStyle = flash ? '#ffffff' : '#1e293b';
+        ctx.strokeStyle = flash ? '#ffffff' : outerColor;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.96, 0);
+        ctx.lineTo(-r * 0.28, -r * 0.86);
+        ctx.lineTo(r * 0.78, -r * 0.6);
+        ctx.lineTo(r * 0.54, 0);
+        ctx.lineTo(r * 0.78, r * 0.6);
+        ctx.lineTo(-r * 0.28, r * 0.86);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
       }
-      ctx.closePath();
-      ctx.stroke();
-      ctx.restore();
-
-      ctx.fillStyle = flash ? '#ffffff' : '#1e293b';
-      ctx.strokeStyle = flash ? '#ffffff' : outerColor;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.96, 0);
-      ctx.lineTo(-r * 0.28, -r * 0.86);
-      ctx.lineTo(r * 0.78, -r * 0.6);
-      ctx.lineTo(r * 0.54, 0);
-      ctx.lineTo(r * 0.78, r * 0.6);
-      ctx.lineTo(-r * 0.28, r * 0.86);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = flash ? '#ffffff' : outerColor;
-      ctx.beginPath();
-      ctx.arc(-r * 0.14, 0, r * 0.28 + Math.sin(e.age * 8) * 2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(-r * 0.14, 0, r * 0.12, 0, Math.PI * 2);
-      ctx.fill();
     }
 
     ctx.restore();
@@ -973,12 +1029,16 @@ export class GameRenderer {
 
       ctx.textAlign = 'center';
       ctx.font = '700 13px ui-monospace, SFMono-Regular, Consolas, monospace';
-      ctx.fillStyle = '#fda4af';
-      ctx.fillText(`${boss.name.toUpperCase()}  //  PHASE ${boss.phase + 1}/${boss.maxPhases}`, GAME_WIDTH / 2, barY - 6);
+      ctx.fillStyle = boss.transformTimer > 0 ? '#fde047' : '#fda4af';
+      const phaseLabel =
+        boss.transformTimer > 0
+          ? `${boss.name.toUpperCase()}  //  TRANSFORMING (INVULNERABLE)`
+          : `${boss.name.toUpperCase()}  //  PHASE ${boss.phase + 1}/${boss.maxPhases}`;
+      ctx.fillText(phaseLabel, GAME_WIDTH / 2, barY - 6);
 
       ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
       ctx.fillRect(barX, barY, barW, 12);
-      ctx.fillStyle = boss.phase === 0 ? '#f43f5e' : '#c084fc';
+      ctx.fillStyle = boss.transformTimer > 0 ? '#fbbf24' : boss.phase === 0 ? '#f43f5e' : '#c084fc';
       ctx.fillRect(barX + 1, barY + 1, (barW - 2) * ratio, 10);
       ctx.strokeStyle = 'rgba(248, 250, 252, 0.5)';
       ctx.strokeRect(barX, barY, barW, 12);

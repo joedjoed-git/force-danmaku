@@ -137,4 +137,11 @@ export class SoundEngine {
     this.tone(240, 42, 0.72, 'square', 0.14);
     this.tone(95, 22, 0.95, 'triangle', 0.18);
   }
+
+  public bossTransformHowl(): void {
+    // Rising werewolf transformation howl!
+    this.tone(150, 420, 0.55, 'sawtooth', 0.14);
+    setTimeout(() => this.tone(420, 210, 0.65, 'sawtooth', 0.13), 480);
+    setTimeout(() => this.tone(180, 90, 0.45, 'triangle', 0.12), 750);
+  }
 }

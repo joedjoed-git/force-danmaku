@@ -185,6 +185,8 @@ export interface Enemy {
   phase: number;
   maxPhases: number;
   phaseHp: number[];
+  transformTimer: number; // > 0 during Boss Phase 1 -> 2 transformation (INVULNERABLE!)
+  transformDuration: number;
   targetX: number;
   targetY: number;
 }

@@ -1,5 +1,7 @@
 export interface PixelAssets {
   playerWitch: HTMLImageElement | null;
+  bossWolfP1: HTMLImageElement | null;
+  bossWolfP2: HTMLImageElement | null;
   bgStage1: HTMLImageElement | null;
   bgStage2: HTMLImageElement | null;
 }
@@ -16,6 +18,8 @@ function loadImage(src: string, onLoad: (img: HTMLImageElement) => void): void {
 export class AssetStore {
   public assets: PixelAssets = {
     playerWitch: null,
+    bossWolfP1: null,
+    bossWolfP2: null,
     bgStage1: null,
     bgStage2: null,
   };
@@ -23,6 +27,12 @@ export class AssetStore {
   constructor() {
     loadImage('./assets/sprites/player_witch.png', (img) => {
       this.assets.playerWitch = img;
+    });
+    loadImage('./assets/sprites/boss_wolf_p1.png', (img) => {
+      this.assets.bossWolfP1 = img;
+    });
+    loadImage('./assets/sprites/boss_wolf_p2.png', (img) => {
+      this.assets.bossWolfP2 = img;
     });
     loadImage('./assets/bg/stage1_twilight.png', (img) => {
       this.assets.bgStage1 = img;
