@@ -220,18 +220,19 @@ export class GameRenderer {
     const jy = (Math.random() - 0.5) * jitter * 2;
     const r = seq.radius;
     const flash = Math.floor(seq.timer * 24) % 2 === 0;
-    const wolfP2 = this.assets.assets.bossWolfP2;
+    const bossSprites = this.assets.getBossSprites(state.stageNumber);
+    const dyingImg = bossSprites.p2 ?? bossSprites.p1;
 
     ctx.save();
     ctx.translate(seq.x + jx, seq.y + jy);
     ctx.rotate((Math.random() - 0.5) * 0.14);
 
-    if (wolfP2) {
+    if (dyingImg) {
       ctx.imageSmoothingEnabled = false;
-      const drawW = Math.round(r * 2.2);
-      const drawH = Math.round(drawW * (wolfP2.height / wolfP2.width));
+      const drawW = Math.round(r * 2.25);
+      const drawH = Math.round(drawW * (dyingImg.height / dyingImg.width));
       ctx.globalAlpha = flash ? 0.55 : 0.95;
-      ctx.drawImage(wolfP2, -Math.round(drawW / 2), -Math.round(drawH / 2), drawW, drawH);
+      ctx.drawImage(dyingImg, -Math.round(drawW / 2), -Math.round(drawH / 2), drawW, drawH);
       ctx.globalAlpha = 1;
     } else {
       ctx.fillStyle = flash ? '#ffffff' : '#1e293b';
@@ -626,11 +627,11 @@ export class GameRenderer {
 
   private drawEnemies(state: GameState): void {
     for (const e of state.enemies) {
-      this.drawEnemy(e);
+      this.drawEnemy(e, state.stageNumber);
     }
   }
 
-  private drawEnemy(e: Enemy): void {
+  private drawEnemy(e: Enemy, stageNumber: number): void {
     const ctx = this.ctx;
     ctx.save();
     ctx.translate(e.x, e.y);
@@ -719,11 +720,14 @@ export class GameRenderer {
       ctx.fill();
       ctx.stroke();
     } else if (e.shape === 'boss_hex') {
-      const wolfP1 = this.assets.assets.bossWolfP1;
-      const wolfP2 = this.assets.assets.bossWolfP2;
+      const bossSprites = this.assets.getBossSprites(stageNumber);
+      const sp1 = bossSprites.p1;
+      const sp2 = bossSprites.p2;
 
-      if (wolfP1 && wolfP2) {
+      if (sp1 && sp2) {
         ctx.imageSmoothingEnabled = false;
+        const isElectricWitch = bossSprites.theme === 'witch';
+        const isBoneBat = bossSprites.theme === 'bat';
 
         if (e.transformTimer > 0) {
           // Dramatic Phase 1 -> Phase 2 Invulnerable Transformation FX!
@@ -732,22 +736,27 @@ export class GameRenderer {
           const jx = (Math.random() - 0.5) * shakeMag;
           const jy = (Math.random() - 0.5) * shakeMag;
 
-          // Crimson-lunar vertical energy pillar
+          // Theme-matched vertical energy pillar (electric cyan / eldritch violet / crimson moon)
           const pillarW = Math.round(r * (1.2 + Math.sin(prog * Math.PI) * 1.1));
-          ctx.fillStyle = `rgba(244, 63, 94, ${0.18 + Math.sin(prog * Math.PI) * 0.25})`;
+          const pillarColor = isElectricWitch
+            ? `rgba(56, 189, 248, ${0.2 + Math.sin(prog * Math.PI) * 0.28})`
+            : isBoneBat
+              ? `rgba(192, 38, 211, ${0.18 + Math.sin(prog * Math.PI) * 0.25})`
+              : `rgba(244, 63, 94, ${0.18 + Math.sin(prog * Math.PI) * 0.25})`;
+          ctx.fillStyle = pillarColor;
           ctx.fillRect(-pillarW / 2, -GAME_HEIGHT, pillarW, GAME_HEIGHT * 2);
 
           // Invulnerable barrier ring pulsing around transforming Boss
-          ctx.strokeStyle = prog > 0.5 ? '#fde047' : '#f43f5e';
+          ctx.strokeStyle = prog > 0.5 ? '#fde047' : isElectricWitch ? '#38bdf8' : '#f43f5e';
           ctx.lineWidth = 3;
           ctx.beginPath();
           ctx.arc(0, 0, r * (1.05 + Math.sin(e.age * 20) * 0.08), 0, Math.PI * 2);
           ctx.stroke();
 
-          // Cross-morph: 4-legged Wolf (first half) -> flash surge -> towering 2-legged Werewolf (second half)!
+          // Cross-morph: Phase 1 sprite -> flash surge -> Phase 2 mutated sprite!
           const drawP1 = prog < 0.55;
-          const img = drawP1 ? wolfP1 : wolfP2;
-          const baseScale = drawP1 ? 2.3 : 2.25;
+          const img = drawP1 ? sp1 : sp2;
+          const baseScale = drawP1 ? 2.3 : 2.3;
           const morphStretch = drawP1 ? 1 + prog * 0.25 : 0.85 + prog * 0.2;
           const drawW = Math.round(r * baseScale);
           const drawH = Math.round(drawW * (img.height / img.width) * morphStretch);
@@ -756,7 +765,6 @@ export class GameRenderer {
           ctx.translate(jx, jy);
           ctx.drawImage(img, -Math.round(drawW / 2), -Math.round(drawH / 2), drawW, drawH);
 
-          // White energy morph flash right at the midpoint of transformation
           const midPeak = Math.max(0, 1 - Math.abs(prog - 0.55) * 6);
           if (midPeak > 0) {
             ctx.fillStyle = `rgba(255, 250, 240, ${midPeak * 0.85})`;
@@ -766,18 +774,22 @@ export class GameRenderer {
           }
           ctx.restore();
         } else {
-          // Normal Phase 1 (Quadruped Wolf) or Phase 2 (Bipedal Werewolf)
+          // Normal Phase 1 or Phase 2 Boss rendering
           const isP2 = e.phase >= 1;
-          const img = isP2 ? wolfP2 : wolfP1;
-          const bobY = Math.round(Math.sin(e.age * (isP2 ? 5.5 : 7.5)) * (isP2 ? 5 : 4));
-          const drawW = Math.round(r * (isP2 ? 2.25 : 2.35));
+          const img = isP2 ? sp2 : sp1;
+          const bobY = Math.round(Math.sin(e.age * (isP2 ? 5.8 : 7.2)) * (isP2 ? 6 : 4));
+          const drawW = Math.round(r * (isP2 ? 2.35 : 2.3));
           const drawH = Math.round(drawW * (img.height / img.width));
 
-          // Phase 2 blazing crimson-moon aura behind the bipedal Werewolf
+          // Phase 2 theme-specific live aura!
           if (isP2) {
-            ctx.fillStyle = 'rgba(225, 29, 72, 0.2)';
+            ctx.fillStyle = isElectricWitch
+              ? 'rgba(56, 189, 248, 0.22)'
+              : isBoneBat
+                ? 'rgba(192, 38, 211, 0.22)'
+                : 'rgba(225, 29, 72, 0.2)';
             ctx.beginPath();
-            ctx.arc(0, bobY, r * (1.12 + Math.sin(e.age * 8) * 0.06), 0, Math.PI * 2);
+            ctx.arc(0, bobY, r * (1.14 + Math.sin(e.age * 9) * 0.06), 0, Math.PI * 2);
             ctx.fill();
           }
 
@@ -786,6 +798,28 @@ export class GameRenderer {
           }
           ctx.drawImage(img, -Math.round(drawW / 2), -Math.round(drawH / 2) + bobY, drawW, drawH);
           ctx.globalAlpha = 1;
+
+          // Live crackling lightning arcs around Stage 3 Berserk Electric Witch in Phase 2!
+          if (isP2 && isElectricWitch) {
+            ctx.save();
+            ctx.strokeStyle = Math.random() < 0.5 ? '#7dd3fc' : '#fef08a';
+            ctx.lineWidth = 2;
+            for (let k = 0; k < 3; k++) {
+              const a = Math.random() * Math.PI * 2;
+              const x1 = Math.cos(a) * (r * 0.45);
+              const y1 = Math.sin(a) * (r * 0.45) + bobY;
+              const x2 = Math.cos(a + (Math.random() - 0.5) * 0.5) * (r * 0.9);
+              const y2 = Math.sin(a + (Math.random() - 0.5) * 0.5) * (r * 0.9) + bobY;
+              const x3 = Math.cos(a + (Math.random() - 0.5) * 0.7) * (r * 1.25);
+              const y3 = Math.sin(a + (Math.random() - 0.5) * 0.7) * (r * 1.25) + bobY;
+              ctx.beginPath();
+              ctx.moveTo(x1, y1);
+              ctx.lineTo(x2, y2);
+              ctx.lineTo(x3, y3);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
         }
       } else {
         // Fallback geometric Boss while loading
@@ -1027,13 +1061,15 @@ export class GameRenderer {
       const barY = 24;
       const ratio = Math.max(0, boss.hp / boss.maxHp);
 
+      const bossInfo = this.assets.getBossSprites(state.stageNumber);
+      const bossTitle = boss.phase === 0 ? bossInfo.labelP1 : bossInfo.labelP2;
       ctx.textAlign = 'center';
       ctx.font = '700 13px ui-monospace, SFMono-Regular, Consolas, monospace';
       ctx.fillStyle = boss.transformTimer > 0 ? '#fde047' : '#fda4af';
       const phaseLabel =
         boss.transformTimer > 0
-          ? `${boss.name.toUpperCase()}  //  TRANSFORMING (INVULNERABLE)`
-          : `${boss.name.toUpperCase()}  //  PHASE ${boss.phase + 1}/${boss.maxPhases}`;
+          ? `${bossTitle}  //  TRANSFORMING (INVULNERABLE)`
+          : `${bossTitle}  //  PHASE ${boss.phase + 1}/${boss.maxPhases}`;
       ctx.fillText(phaseLabel, GAME_WIDTH / 2, barY - 6);
 
       ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
