@@ -75,7 +75,7 @@ export const SLOT_SYMBOL_META: Record<
     icon: '⚡',
     short: 'POWER',
     title: '화력 증폭',
-    desc: '모든 공격 데미지 1.8배',
+    desc: '모든 공격 데미지 1.65배',
     color: '#facc15',
     bg: 'rgba(250, 204, 21, 0.24)',
   },
@@ -309,6 +309,20 @@ export function createInitialState(
     stars: createStars(),
     bombWaves: [],
   };
+}
+
+export const IN_RUN_SHOT_PICKUP_CAP = 3;
+
+/**
+ * Sub-linear volley damage budget (Soft Cap):
+ * Stronger Lv 1 baseline (+32%) so Phase I feels crisp, while scaling smoothly
+ * from 1.0x -> ~2.95x across 1..20 projectiles instead of exploding linearly to 17.3x!
+ */
+function getSoftCappedVolleyBudget(effectiveCount: number, baseSingleDmg: number): number {
+  const n = Math.max(1, effectiveCount);
+  const progress = Math.min(1, (n - 1) / 19);
+  const mult = 1 + 1.95 * Math.pow(progress, 0.68);
+  return baseSingleDmg * mult;
 }
 
 export function getWitchBGrowth(level: number): { straight: number; lasers: number } {
@@ -861,7 +875,7 @@ export class GameEngine {
       }
 
       const powerMult =
-        (this.hasSlotBuff('power') ? 1.8 : this.hasSlotBuff('seven') ? 1.6 : 1) *
+        (this.hasSlotBuff('power') ? 1.65 : this.hasSlotBuff('seven') ? 1.5 : 1) *
         this.getMetaDamageMultiplier();
       s.waveBeams.push({
         x: startX,
@@ -870,7 +884,7 @@ export class GameEngine {
         length: 1400,
         halfHeight: powerMult > 1 ? 5 : 3.5, // Sleek thin auxiliary tracking laser
         power: 0.4,
-        damagePerSec: 55 * powerMult, // Intentionally weakened auxiliary DPS for tight balance
+        damagePerSec: 42 * powerMult, // Balanced auxiliary tracking DPS
         life: 0.08,
         maxLife: 0.08,
         cancelsBullets: false,
@@ -898,7 +912,7 @@ export class GameEngine {
     const hasRapid = this.hasSlotBuff('rapid') || this.hasSlotBuff('seven');
     const hasPower = this.hasSlotBuff('power') || this.hasSlotBuff('seven');
     const dmgMult =
-      (this.hasSlotBuff('power') ? 1.8 : this.hasSlotBuff('seven') ? 1.6 : 1) *
+      (this.hasSlotBuff('power') ? 1.65 : this.hasSlotBuff('seven') ? 1.5 : 1) *
       this.getMetaDamageMultiplier();
     const bonusShots = hasRapid ? 2 : 0;
 
@@ -909,6 +923,7 @@ export class GameEngine {
       // Witch B (Bella): Straight linear shots + Auxiliary curved tracking lasers
       const { straight } = getWitchBGrowth(lv);
       const totalStraight = straight + bonusShots;
+      const perBulletDmg = (getSoftCappedVolleyBudget(totalStraight, 13.5) / totalStraight) * dmgMult;
       const spacing = totalStraight >= 8 ? 5.2 : 6.4;
       const halfSpan = ((totalStraight - 1) * spacing) / 2;
       for (let i = 0; i < totalStraight; i++) {
@@ -919,7 +934,7 @@ export class GameEngine {
           vx: cos * speed,
           vy: sin * speed,
           radius,
-          damage: 9.5 * dmgMult,
+          damage: perBulletDmg,
           color: hasPower ? '#fde047' : '#38bdf8',
           fromForce: false,
         });
@@ -927,6 +942,7 @@ export class GameEngine {
     } else if (p.witchId === 'witch_c') {
       // Witch C (Luna): Non-homing Twin Wave Spiral firing in crisscrossing arcs along player's Aim!
       const count = Math.max(2, Math.min(16, lv + bonusShots + 1));
+      const perBulletDmg = (getSoftCappedVolleyBudget(lv + bonusShots, 15.0) / count) * dmgMult;
       const waveSpeed = 980;
       const tPhase = this.state.stageTime * 14;
       for (let i = 0; i < count; i++) {
@@ -941,7 +957,7 @@ export class GameEngine {
           vx: Math.cos(angle) * waveSpeed,
           vy: Math.sin(angle) * waveSpeed,
           radius: radius + 1,
-          damage: 10.5 * dmgMult,
+          damage: perBulletDmg,
           color: hasPower ? '#fde047' : '#c084fc',
           fromForce: false,
         });
@@ -949,6 +965,7 @@ export class GameEngine {
     } else if (p.witchId === 'witch_d') {
       // Witch D (Nova): Heavy Piercing Crimson Energy Bolts punching through entire waves!
       const count = Math.max(1, Math.min(9, Math.ceil((lv + bonusShots) * 0.5)));
+      const perBoltDmg = (getSoftCappedVolleyBudget(lv + bonusShots, 16.5) / count) * dmgMult;
       const novaSpeed = 1020;
       const spacing = 14;
       const halfSpan = ((count - 1) * spacing) / 2;
@@ -960,7 +977,7 @@ export class GameEngine {
           vx: cos * novaSpeed,
           vy: sin * novaSpeed,
           radius: radius + 4,
-          damage: 14.5 * dmgMult,
+          damage: perBoltDmg,
           color: hasPower ? '#fde047' : '#fb7185',
           fromForce: false,
           pierceLeft: 3,
@@ -968,8 +985,9 @@ export class GameEngine {
         });
       }
     } else {
-      // Witch A (Clara): Pure Spread fan scaling continuously from 1 up to 20 projectiles!
+      // Witch A (Clara): Pure Spread fan scaling continuously from 1 up to 20 projectiles (soft-capped DPS)!
       const count = lv + bonusShots;
+      const perBulletDmg = (getSoftCappedVolleyBudget(count, 14.5) / count) * dmgMult;
       if (count === 1) {
         bullets.push({
           x: muzzleX,
@@ -977,7 +995,7 @@ export class GameEngine {
           vx: cos * speed,
           vy: sin * speed,
           radius,
-          damage: 11 * dmgMult,
+          damage: perBulletDmg,
           color: hasPower ? '#fef08a' : '#fbbf24',
           fromForce: false,
         });
@@ -992,7 +1010,7 @@ export class GameEngine {
             vx: Math.cos(angle) * speed,
             vy: Math.sin(angle) * speed,
             radius,
-            damage: 9.5 * dmgMult,
+            damage: perBulletDmg,
             color: hasPower ? '#fef08a' : '#fbbf24',
             fromForce: false,
           });
@@ -1035,8 +1053,11 @@ export class GameEngine {
         item.vy = -Math.abs(item.vy);
       }
 
-      // Dynamically turn floating +SHOT items into high-score GEMs once player reaches max multishot!
-      if (item.kind === 'shot' && p.upgrades.multishot >= this.balance.maxMultishot) {
+      // Dynamically turn floating +SHOT items into high-score GEMs once player hits max multishot OR the per-run +SHOT cap (3)!
+      if (
+        item.kind === 'shot' &&
+        (p.upgrades.multishot >= this.balance.maxMultishot || s.shotPickups >= IN_RUN_SHOT_PICKUP_CAP)
+      ) {
         item.kind = 'gem';
       }
 
@@ -1074,7 +1095,11 @@ export class GameEngine {
               wasActive ? `SHIELD RECHARGED! (${f.hp})` : `SHIELD ON! (HP ${f.hp})`,
               '#fbbf24',
             );
-          } else if (item.kind === 'gem' || p.upgrades.multishot >= this.balance.maxMultishot) {
+          } else if (
+            item.kind === 'gem' ||
+            p.upgrades.multishot >= this.balance.maxMultishot ||
+            s.shotPickups >= IN_RUN_SHOT_PICKUP_CAP
+          ) {
             // GEM gives +12% Chrono Slot charge + Gold Coins (30% rate) + Score!
             this.sound.pickupGem();
             s.gemPickups += 1;
@@ -1095,7 +1120,7 @@ export class GameEngine {
             this.addFloatingText(
               p.x,
               p.y - 34,
-              `SHOT +1 (${p.upgrades.multishot}/${this.balance.maxMultishot})`,
+              `SHOT +1 (${s.shotPickups}/${IN_RUN_SHOT_PICKUP_CAP} · 총 ${p.upgrades.multishot}발)`,
               '#38bdf8',
             );
           }
@@ -1887,11 +1912,13 @@ export class GameEngine {
       this.addSlotGauge(killSlotGain);
       this.grantRunCoins(e.role === 'normal' ? 3 : e.role === 'elite' ? 15 : 80);
 
-      // Shield is Chrono Slot (AEGIS) ONLY! Elites drop +SHOT at 16.5% rate, otherwise GEM (83.5%)!
+      // Shield is Chrono Slot (AEGIS) ONLY! Elites drop +SHOT up to IN_RUN_SHOT_PICKUP_CAP (3/run), otherwise GEM!
       // Spawned pickups bounce & roam inside the playfield for 12.5s so players actively chase them!
       if (e.role === 'elite' && this.balance.eliteDropsShotItem) {
-        const isMax = s.player.upgrades.multishot >= this.balance.maxMultishot;
-        const dropShot = !isMax && Math.random() * 100 < this.balance.shotDropChance;
+        const canDropShot =
+          s.player.upgrades.multishot < this.balance.maxMultishot &&
+          s.shotPickups < IN_RUN_SHOT_PICKUP_CAP;
+        const dropShot = canDropShot && Math.random() * 100 < this.balance.shotDropChance;
         const ang = Math.random() * Math.PI * 2;
         const roamSpd = 75 + Math.random() * 40;
         s.pickups.push({
