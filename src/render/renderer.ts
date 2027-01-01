@@ -1382,7 +1382,7 @@ export class GameRenderer {
     ctx.fillRect(SIDEBAR_WIDTH - 2, 0, 2, GAME_HEIGHT);
     ctx.globalAlpha = 1;
 
-    // 2) Header Branding: ARCANA REEL (3x3 CORE META)
+    // 2) Header Branding: CHRONO SLOT (3x3 CORE META)
     const cxMid = SIDEBAR_WIDTH * 0.5;
     ctx.textAlign = 'center';
     ctx.font = '700 10px ui-monospace, SFMono-Regular, Consolas, monospace';
@@ -1391,7 +1391,7 @@ export class GameRenderer {
 
     ctx.font = '900 18px ui-monospace, SFMono-Regular, Consolas, monospace';
     ctx.fillStyle = isActive ? '#fde047' : isSpinning ? '#fb923c' : '#f8fafc';
-    ctx.fillText('ARCANA REEL', cxMid, 46);
+    ctx.fillText('CHRONO SLOT', cxMid, 46);
 
     // Live Phase Status Pill
     const pillW = SIDEBAR_WIDTH - 28;

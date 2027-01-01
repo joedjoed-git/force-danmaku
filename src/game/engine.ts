@@ -891,9 +891,9 @@ export class GameEngine {
       {
         id: 'bomb',
         keyLabel: '1',
-        title: '아르카나 릴 가속',
-        subtitle: `SLOT 충전 속도 Lv.${u.bombRateLevel + 1} (+25%)`,
-        desc: '3×3 아르카나 릴의 자연 충전 및\n공격·처치·보석 충전 속도가 +25% 상승합니다.',
+        title: '크로노 슬롯 가속',
+        subtitle: `CHRONO SLOT 충전 속도 Lv.${u.bombRateLevel + 1} (+25%)`,
+        desc: '3×3 크로노 슬롯의 자연 충전 및\n공격·처치·보석 충전 속도가 +25% 상승합니다.',
         accent: '#f43f5e',
         currentLevel: u.bombRateLevel,
       },
@@ -2177,7 +2177,7 @@ export class GameEngine {
       slot.bingoLines = [];
       slot.activeBuffs = [];
       slot.targetGrid = generateSlotTargetGrid();
-      this.addFloatingText(s.player.x, s.player.y - 44, 'ARCANA REEL SPIN!!', '#fde047');
+      this.addFloatingText(s.player.x, s.player.y - 44, 'CHRONO SLOT SPIN!!', '#fde047');
     }
   }
 
@@ -2298,7 +2298,7 @@ export class GameEngine {
         slot.bingoLines = [];
         slot.activeBuffs = [];
         this.sound.slotExpire();
-        this.addFloatingText(s.player.x, s.player.y - 36, 'REEL READY — RECHARGE!', '#94a3b8');
+        this.addFloatingText(s.player.x, s.player.y - 36, 'CHRONO SLOT READY — RECHARGE!', '#94a3b8');
       }
     }
   }
