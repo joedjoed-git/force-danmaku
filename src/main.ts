@@ -8,10 +8,11 @@ import {
   getAccountLevelInfo,
   getWitchStartingShot,
   getWitchUpgradeCost,
+  SLOT_UPGRADE_DEFS,
   WITCH_META_DEFS,
 } from './game/metaData';
 import { getStageHpMultiplier } from './game/stage';
-import { InputState, WitchId } from './game/types';
+import { InputState, SlotSymbolId, WitchId } from './game/types';
 import { FIXED_DT, toRomanNumeral } from './game/constants';
 import { GameEngine, getWitchBGrowth, SLOT_SYMBOL_META, SLOT_SYMBOLS } from './game/engine';
 import { InputManager } from './game/input';
@@ -67,6 +68,7 @@ function showToast(message: string): void {
 function triggerFullMetaReset(): void {
   engine.resetMetaProgress();
   selectedShopItem = { kind: 'witch', id: 'witch_a' };
+  refreshSlotFoldGuide();
   syncMetaTitleBar();
   renderWitchSelectGrid();
   if (activeSubScreen === 'shop') {
@@ -166,19 +168,26 @@ const slotFoldWitch = document.getElementById('slot-fold-witch')!;
 const slotFoldList = document.getElementById('slot-fold-list')!;
 const btnSlotFold = document.getElementById('btn-slot-fold')!;
 
-let slotFoldOpen = false;
-slotFoldList.innerHTML = SLOT_SYMBOLS.map((sym) => {
-  const m = SLOT_SYMBOL_META[sym];
-  return `
-    <div class="slot-fold-row">
-      <span class="slot-fold-icon" style="color:${m.color}">${m.icon}</span>
-      <div class="slot-fold-text">
-        <span class="slot-fold-name">${m.title}</span>
-        <span class="slot-fold-desc">${m.desc}</span>
+function refreshSlotFoldGuide(): void {
+  slotFoldList.innerHTML = SLOT_SYMBOLS.map((sym) => {
+    const m = SLOT_SYMBOL_META[sym];
+    const def = SLOT_UPGRADE_DEFS.find((d) => d.id === sym);
+    const lv = engine.getSlotLevel(sym);
+    const liveDesc = def ? def.formatValue(lv) : m.desc;
+    return `
+      <div class="slot-fold-row">
+        <span class="slot-fold-icon" style="color:${m.color}">${m.icon}</span>
+        <div class="slot-fold-text">
+          <span class="slot-fold-name">${m.title} <small style="color:#8f5600;">Lv.${lv}</small></span>
+          <span class="slot-fold-desc">${liveDesc}</span>
+        </div>
       </div>
-    </div>
-  `;
-}).join('');
+    `;
+  }).join('');
+}
+
+let slotFoldOpen = false;
+refreshSlotFoldGuide();
 
 function toggleSlotFold(): void {
   slotFoldOpen = !slotFoldOpen;
@@ -228,6 +237,7 @@ const previewSprites: Partial<Record<WitchId, HTMLImageElement>> = {};
 
 type ShopSelection =
   | { kind: 'witch'; id: WitchId }
+  | { kind: 'slot'; id: SlotSymbolId }
   | { kind: 'account'; id: AccountUpgradeId };
 
 let selectedShopItem: ShopSelection = { kind: 'witch', id: 'witch_a' };
@@ -294,37 +304,6 @@ function renderHeartRowSvg(fullHearts: number, nextPieces: number, showNextConta
   return html;
 }
 
-function renderDroneRowSvg(fullDrones: number, nextPieces: number, showNextContainer: boolean): string {
-  const fullSvg = (idx: number) => `
-    <svg class="hp-heart" viewBox="0 0 18 16" aria-label="Full Drone ${idx + 1}">
-      <polygon points="9,1 16,8 9,15 2,8" fill="#3a7d5c" stroke="#261a11" stroke-width="1.4"/>
-      <rect x="7" y="6" width="4" height="4" fill="#bbf7d0"/>
-    </svg>`;
-
-  const pieceSvg = (pieces: number) => `
-    <svg class="hp-heart" viewBox="0 0 18 16" aria-label="Drone Piece ${pieces}/3">
-      <defs>
-        <clipPath id="dr-clip-${pieces}">
-          <rect x="0" y="0" width="${pieces === 1 ? 6 : pieces === 2 ? 12 : 0}" height="16"/>
-        </clipPath>
-      </defs>
-      <polygon points="9,1 16,8 9,15 2,8" fill="#cfc1a4" stroke="#4a3322" stroke-width="1.4" stroke-dasharray="2 1"/>
-      <polygon points="9,1 16,8 9,15 2,8" fill="#3a7d5c" clip-path="url(#dr-clip-${pieces})"/>
-      <line x1="6" y1="2" x2="6" y2="14" stroke="#3b2416" stroke-width="0.9" opacity="0.55"/>
-      <line x1="12" y1="2" x2="12" y2="14" stroke="#3b2416" stroke-width="0.9" opacity="0.55"/>
-    </svg>`;
-
-  let html = '<div class="hp-hearts-row">';
-  for (let i = 0; i < fullDrones; i++) {
-    html += fullSvg(i);
-  }
-  if (showNextContainer) {
-    html += pieceSvg(nextPieces);
-  }
-  html += '</div>';
-  return html;
-}
-
 function renderShopDetailPanel(): void {
   if (selectedShopItem.kind === 'witch') {
     const w = WITCH_META_DEFS.find((d) => d.id === selectedShopItem.id) ?? WITCH_META_DEFS[0];
@@ -371,6 +350,41 @@ function renderShopDetailPanel(): void {
         syncMetaTitleBar();
       }
     });
+  } else if (selectedShopItem.kind === 'slot') {
+    const def = SLOT_UPGRADE_DEFS.find((d) => d.id === selectedShopItem.id) ?? SLOT_UPGRADE_DEFS[0];
+    const curLv = engine.getSlotLevel(def.id);
+    const isMax = curLv >= def.maxLevel;
+    const cost = isMax ? 0 : def.costs[curLv - 1] ?? 99999;
+    const canBuy = !isMax && engine.meta.coins >= cost;
+
+    feShopDetail.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="fe-detail-top">
+          <div class="fe-tile-icon-box" style="width:92px;height:92px;font-size:44px;border-color:${def.color};">${def.icon}</div>
+          <div class="fe-detail-meta">
+            <span class="fe-shop-cat fe-shop-cat-slot" style="align-self:flex-start;">🎰 크로노 슬롯 강화</span>
+            <div class="fe-detail-title">${def.name}</div>
+            <div class="fe-detail-tag">${def.tag} · LEVEL ${curLv} / ${def.maxLevel}</div>
+            <div class="fe-detail-desc">${def.desc.replace(/\n/g, '<br />')}</div>
+          </div>
+        </div>
+        <div class="fe-detail-stats-box">
+          <span>현재 효과 (Lv.${curLv}): ${def.formatValue(curLv)}</span>
+          <span>${isMax ? '최대 강화 단계에 도달했습니다!' : `다음 단계 (Lv.${curLv + 1}): ${def.formatValue(curLv + 1)}`}</span>
+        </div>
+      </div>
+      <button id="btn-shop-detail-action" class="fe-detail-action-btn" data-skip-nav="true" ${canBuy ? '' : 'disabled'} type="button">
+        ${isMax ? 'MAX LEVEL 달성' : `🪙 ${cost.toLocaleString()} COINS로 Lv.${curLv + 1} 강화 [SPACE / A]`}
+      </button>
+    `;
+
+    document.getElementById('btn-shop-detail-action')?.addEventListener('click', () => {
+      if (engine.upgradeSlotSymbol(def.id)) {
+        refreshSlotFoldGuide();
+        renderShopUI(`[data-tile-slot="${def.id}"]`);
+        syncMetaTitleBar();
+      }
+    });
   } else {
     const def = ACCOUNT_UPGRADE_DEFS.find((d) => d.id === selectedShopItem.id) ?? ACCOUNT_UPGRADE_DEFS[0];
     const curLv = engine.meta.accountUpgrades[def.id] ?? 0;
@@ -380,9 +394,7 @@ function renderShopDetailPanel(): void {
     const extraVisual =
       def.id === 'revive'
         ? renderHeartRowSvg(curLv >= 2 ? 2 : curLv === 1 ? 1 : 0, curLv === 0 ? 0 : curLv >= 3 ? 3 : 0, curLv === 0)
-        : def.id === 'droneCount'
-          ? renderDroneRowSvg(2 + Math.floor(curLv / 3), curLv % 3, !isMax)
-          : '';
+        : '';
 
     feShopDetail.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:14px;">
@@ -570,6 +582,18 @@ function renderShopUI(refocusSelector?: string): void {
     `;
   }).join('');
 
+  const slotTiles = SLOT_UPGRADE_DEFS.map((def) => {
+    const curLv = engine.getSlotLevel(def.id);
+    const isSel = selectedShopItem.kind === 'slot' && selectedShopItem.id === def.id;
+    return `
+      <button class="fe-tile-btn ${isSel ? 'selected' : ''}" data-tile-slot="${def.id}" type="button">
+        <div class="fe-tile-icon-box" style="border-color:${def.color};">${def.icon}</div>
+        <span class="fe-tile-name">${def.name.split(' ')[0]}</span>
+        <span class="fe-tile-sub">🎰 Lv.${curLv}/${def.maxLevel}</span>
+      </button>
+    `;
+  }).join('');
+
   const researchTiles = ACCOUNT_UPGRADE_DEFS.map((def) => {
     const curLv = engine.meta.accountUpgrades[def.id] ?? 0;
     const isSel = selectedShopItem.kind === 'account' && selectedShopItem.id === def.id;
@@ -582,13 +606,21 @@ function renderShopUI(refocusSelector?: string): void {
     `;
   }).join('');
 
-  feShopGrid.innerHTML = witchTiles + researchTiles;
+  feShopGrid.innerHTML = witchTiles + slotTiles + researchTiles;
 
   feShopGrid.querySelectorAll<HTMLButtonElement>('[data-tile-witch]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.tileWitch as WitchId;
       selectedShopItem = { kind: 'witch', id };
       renderShopUI(`[data-tile-witch="${id}"]`);
+    });
+  });
+
+  feShopGrid.querySelectorAll<HTMLButtonElement>('[data-tile-slot]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.tileSlot as SlotSymbolId;
+      selectedShopItem = { kind: 'slot', id };
+      renderShopUI(`[data-tile-slot="${id}"]`);
     });
   });
 
@@ -936,11 +968,15 @@ function getFocusableItems(overlay: HTMLElement): HTMLElement[] {
 function syncShopSelectionFromFocus(el: HTMLElement | null): void {
   if (!el || activeSubScreen !== 'shop') return;
   const witchId = el.dataset.tileWitch as WitchId | undefined;
+  const slotId = el.dataset.tileSlot as SlotSymbolId | undefined;
   const accId = el.dataset.tileAccount as AccountUpgradeId | undefined;
   let changed = false;
 
   if (witchId && (selectedShopItem.kind !== 'witch' || selectedShopItem.id !== witchId)) {
     selectedShopItem = { kind: 'witch', id: witchId };
+    changed = true;
+  } else if (slotId && (selectedShopItem.kind !== 'slot' || selectedShopItem.id !== slotId)) {
+    selectedShopItem = { kind: 'slot', id: slotId };
     changed = true;
   } else if (accId && (selectedShopItem.kind !== 'account' || selectedShopItem.id !== accId)) {
     selectedShopItem = { kind: 'account', id: accId };
@@ -1065,7 +1101,7 @@ function activateFocusedUI(): void {
   // In Shop Tile View: pressing Space / Facebutton Down on a focused tile immediately buys/unlocks it!
   if (
     activeSubScreen === 'shop' &&
-    (focusedEl.dataset.tileWitch || focusedEl.dataset.tileAccount)
+    (focusedEl.dataset.tileWitch || focusedEl.dataset.tileSlot || focusedEl.dataset.tileAccount)
   ) {
     const actionBtn = document.getElementById('btn-shop-detail-action') as HTMLButtonElement | null;
     if (actionBtn && !actionBtn.disabled) {

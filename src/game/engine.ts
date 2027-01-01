@@ -16,13 +16,19 @@ import {
   AccountUpgradeId,
   createDefaultMeta,
   getAccountLevelInfo,
-  getSlotDroneCount,
+  getSlotAegisStats,
+  getSlotBombStats,
+  getSlotDroneStats,
+  getSlotPowerStats,
+  getSlotRapidStats,
+  getSlotSevenStats,
   getWitchDamageMultiplier,
   getWitchStartingShot,
   getWitchUpgradeCost,
   loadMetaProgress,
   MetaProgress,
   saveMetaProgress,
+  SLOT_UPGRADE_DEFS,
   WITCH_META_DEFS,
 } from './metaData';
 import { loadMonsters, MonsterDef } from './monsterData';
@@ -137,14 +143,15 @@ function createInitialSlotState(): SlotMachineState {
   };
 }
 
-function pickWeightedSlotSymbol(): SlotSymbolId {
+function pickWeightedSlotSymbol(sevenWeight = 0.08): SlotSymbolId {
   const r = Math.random();
-  if (r < 0.2) return 'bomb';
-  if (r < 0.4) return 'rapid';
-  if (r < 0.58) return 'power';
-  if (r < 0.74) return 'aegis';
-  if (r < 0.9) return 'drone';
-  return 'seven';
+  if (r < sevenWeight) return 'seven';
+  const rem = (r - sevenWeight) / Math.max(0.01, 1 - sevenWeight);
+  if (rem < 0.22) return 'bomb';
+  if (rem < 0.44) return 'rapid';
+  if (rem < 0.64) return 'power';
+  if (rem < 0.82) return 'aegis';
+  return 'drone';
 }
 
 function getPageSubtitle(pageNum: number): string {
@@ -156,22 +163,23 @@ function getPageSubtitle(pageNum: number): string {
   return '중간계의 끝없는 저항';
 }
 
-function generateSlotTargetGrid(): SlotSymbolId[] {
-  const grid: SlotSymbolId[] = Array.from({ length: 9 }, () => pickWeightedSlotSymbol());
+function generateSlotTargetGrid(sevenLv = 1): SlotSymbolId[] {
+  const { sevenWeight, doubleBingoChance } = getSlotSevenStats(sevenLv);
+  const grid: SlotSymbolId[] = Array.from({ length: 9 }, () => pickWeightedSlotSymbol(sevenWeight));
 
   // Guarantee at least 1 exciting Bingo line on the 3x3 board!
   const primaryLine = SLOT_BINGO_LINES[Math.floor(Math.random() * SLOT_BINGO_LINES.length)];
-  const primarySym = pickWeightedSlotSymbol();
+  const primarySym = pickWeightedSlotSymbol(sevenWeight);
   for (const idx of primaryLine) {
     grid[idx] = primarySym;
   }
 
-  // 16% chance to form a thrilling Double Bingo (2 intersecting or parallel lines)!
-  if (Math.random() < 0.16) {
+  // Double Bingo probability scales with 777 symbol level (6% at Lv.1 -> 26% at Lv.5)!
+  if (Math.random() < doubleBingoChance) {
     const secondLine = SLOT_BINGO_LINES[Math.floor(Math.random() * SLOT_BINGO_LINES.length)];
     if (secondLine !== primaryLine) {
       const shared = secondLine.some((idx) => primaryLine.includes(idx));
-      const secondSym = shared ? primarySym : pickWeightedSlotSymbol();
+      const secondSym = shared ? primarySym : pickWeightedSlotSymbol(sevenWeight);
       for (const idx of secondLine) {
         grid[idx] = secondSym;
       }
@@ -346,6 +354,7 @@ export class GameEngine {
   public meta: MetaProgress;
   public lastRunBankResult: { coinsEarned: number; leveledUp: boolean; newLevel: number } | null = null;
   private startStageNumber = 1;
+  private rushNotified = false;
 
   constructor() {
     this.sound = new SoundEngine();
@@ -429,6 +438,7 @@ export class GameEngine {
     this.state.stageNumber = this.startStageNumber;
     this.state.mode = 'playing';
     this.lastRunBankResult = null;
+    this.rushNotified = false;
 
     // Apply persistent Account Upgrades & Witch Level bonuses!
     // Base HP is strictly fixed at 2 HP so every hit & portrait damage state carries high tension!
@@ -526,6 +536,40 @@ export class GameEngine {
     saveMetaProgress(this.meta);
     this.sound.shopPurchase();
     return true;
+  }
+
+  public getSlotLevel(sym: SlotSymbolId): number {
+    return Math.max(1, Math.min(5, this.meta.slotLevels?.[sym] ?? 1));
+  }
+
+  public upgradeSlotSymbol(sym: SlotSymbolId): boolean {
+    const def = SLOT_UPGRADE_DEFS.find((d) => d.id === sym);
+    if (!def) return false;
+    const curLv = this.getSlotLevel(sym);
+    if (curLv >= def.maxLevel) return false;
+    const cost = def.costs[curLv - 1] ?? 99999;
+    if (this.meta.coins < cost) return false;
+    this.meta.coins -= cost;
+    this.meta.slotLevels[sym] = curLv + 1;
+    saveMetaProgress(this.meta);
+    this.sound.shopPurchase();
+    return true;
+  }
+
+  private getPressureBulletSpeedScale(): number {
+    const s = this.state;
+    const phaseProg = Math.min(1, s.stageTime / 142);
+    const stageBoost = Math.min(0.42, (s.stageNumber - 1) * 0.08);
+    const rushBoost = s.stageTime >= 108 && !s.bossSpawned ? 0.14 : 0;
+    return this.balance.enemyBulletSpeedScale * (1 + phaseProg * 0.18 + stageBoost + rushBoost);
+  }
+
+  private getPressureCadenceScale(): number {
+    const s = this.state;
+    const phaseProg = Math.min(1, s.stageTime / 142);
+    const stageBoost = Math.min(0.35, (s.stageNumber - 1) * 0.07);
+    const rushBoost = s.stageTime >= 108 && !s.bossSpawned ? 0.14 : 0;
+    return 1 + phaseProg * 0.22 + stageBoost + rushBoost;
   }
 
   private grantRunCoins(baseAmount: number): void {
@@ -645,6 +689,17 @@ export class GameEngine {
       s.pageGraceTimer = Math.max(0, s.pageGraceTimer - dt);
     } else {
       s.stageTime += dt;
+      // Trigger dramatic Final 30s Rush alert before Boss!
+      if (!this.rushNotified && !s.bossSpawned && s.stageTime >= 108) {
+        this.rushNotified = true;
+        this.sound.warning();
+        this.addFloatingText(
+          PLAYFIELD_LEFT + PLAYFIELD_WIDTH * 0.5,
+          GAME_HEIGHT * 0.3,
+          '⚠ FINAL RUSH!! 적 공세 격화!',
+          '#fb7185',
+        );
+      }
     }
     s.scrollX += 140 * dt;
 
@@ -809,10 +864,15 @@ export class GameEngine {
       p.aimAngle = Math.atan2(p.aimY - p.y, p.aimX - p.x);
     }
 
-    // Always-on Witch primary shot (accelerated during RAPID or 777 slot buff!)
+    // Always-on Witch primary shot (accelerated during RAPID or 777 slot buff, scaled by RAPID level!)
     p.fireCooldown = Math.max(0, p.fireCooldown - dt);
     if (p.fireCooldown <= 0) {
-      const rapidMult = this.hasSlotBuff('rapid') ? 0.58 : this.hasSlotBuff('seven') ? 0.65 : 1;
+      const rapidStats = getSlotRapidStats(this.getSlotLevel('rapid'));
+      const rapidMult = this.hasSlotBuff('rapid')
+        ? rapidStats.fireRateMult
+        : this.hasSlotBuff('seven')
+          ? Math.min(0.74, rapidStats.fireRateMult + 0.05)
+          : 1;
       p.fireCooldown = PLAYER_CONFIG.fireInterval * rapidMult;
       this.firePlayerMainShot();
     }
@@ -884,9 +944,13 @@ export class GameEngine {
         endY = target.y;
       }
 
+      const powerStats = getSlotPowerStats(this.getSlotLevel('power'));
       const powerMult =
-        (this.hasSlotBuff('power') ? 1.65 : this.hasSlotBuff('seven') ? 1.5 : 1) *
-        this.getMetaDamageMultiplier();
+        (this.hasSlotBuff('power')
+          ? powerStats.dmgMult
+          : this.hasSlotBuff('seven')
+            ? Math.max(1.3, powerStats.dmgMult - 0.1)
+            : 1) * this.getMetaDamageMultiplier();
       s.waveBeams.push({
         x: startX,
         y: startY,
@@ -921,10 +985,15 @@ export class GameEngine {
 
     const hasRapid = this.hasSlotBuff('rapid') || this.hasSlotBuff('seven');
     const hasPower = this.hasSlotBuff('power') || this.hasSlotBuff('seven');
+    const rapidStats = getSlotRapidStats(this.getSlotLevel('rapid'));
+    const powerStats = getSlotPowerStats(this.getSlotLevel('power'));
     const dmgMult =
-      (this.hasSlotBuff('power') ? 1.65 : this.hasSlotBuff('seven') ? 1.5 : 1) *
-      this.getMetaDamageMultiplier();
-    const bonusShots = hasRapid ? 2 : 0;
+      (this.hasSlotBuff('power')
+        ? powerStats.dmgMult
+        : this.hasSlotBuff('seven')
+          ? Math.max(1.3, powerStats.dmgMult - 0.1)
+          : 1) * this.getMetaDamageMultiplier();
+    const bonusShots = hasRapid ? rapidStats.bonusShots : 0;
 
     const lv = Math.min(this.balance.maxMultishot, Math.max(1, p.upgrades.multishot));
     const radius = Math.round(8 * 1.5) + (hasPower ? 2 : 0); // 12px PC bullet (14px during POWER)
@@ -1117,21 +1186,21 @@ export class GameEngine {
             p.upgrades.multishot >= this.balance.maxMultishot ||
             s.shotPickups >= IN_RUN_SHOT_PICKUP_CAP
           ) {
-            // GEM gives +12% Chrono Slot charge + Gold Coins (15% rate) + Score!
+            // GEM gives +8% Chrono Slot charge + Gold Coins (15% rate) + Score!
             this.sound.pickupGem();
             s.gemPickups += 1;
-            this.addSlotGauge(12);
+            this.addSlotGauge(8);
             const greedMult = 1 + (this.meta.accountUpgrades.coinGreed ?? 0) * 0.2;
             this.grantRunCoins(12);
             const displayCoins = Math.max(1, Math.round(12 * 0.15 * greedMult));
             const bonus = this.balance.gemBonusScore;
             s.score += bonus;
             this.spawnBurst(item.x, item.y, '#fbbf24', 18, 220);
-            this.addFloatingText(p.x, p.y - 34, `GEM +${displayCoins}🪙 · SLOT +12%!`, '#fde047');
+            this.addFloatingText(p.x, p.y - 34, `GEM +${displayCoins}🪙 · SLOT +8%!`, '#fde047');
           } else {
             this.sound.pickupShot();
             s.shotPickups += 1;
-            this.addSlotGauge(6.5);
+            this.addSlotGauge(5);
             p.upgrades.multishot += 1;
             this.spawnBurst(item.x, item.y, '#38bdf8', 14, 180);
             this.addFloatingText(
@@ -1203,13 +1272,18 @@ export class GameEngine {
 
       drone.fireCooldown = Math.max(0, drone.fireCooldown - dt);
       if (drone.state === 'orbit' && drone.fireCooldown <= 0) {
-        drone.fireCooldown = 0.2;
+        const droneStats = getSlotDroneStats(this.getSlotLevel('drone'));
+        drone.fireCooldown = droneStats.fireInterval;
 
         // Drones fire straight along player's aim angle (no auto-tracking projectiles!)
         const targetAngle = p.aimAngle;
+        const powerStats = getSlotPowerStats(this.getSlotLevel('power'));
         const dmgMult =
-          (this.hasSlotBuff('power') ? 1.8 : this.hasSlotBuff('seven') ? 1.6 : 1) *
-          this.getMetaDamageMultiplier();
+          (this.hasSlotBuff('power')
+            ? powerStats.dmgMult
+            : this.hasSlotBuff('seven')
+              ? Math.max(1.3, powerStats.dmgMult - 0.1)
+              : 1) * this.getMetaDamageMultiplier();
         const spd = 980;
         s.playerBullets.push({
           x: drone.x,
@@ -1338,6 +1412,7 @@ export class GameEngine {
     s.stageTime = 0;
     s.stageEventIndex = 0;
     s.bossSpawned = false;
+    this.rushNotified = false;
     s.warningTimer = 0;
     s.enemies.length = 0;
     s.enemyBullets.length = 0;
@@ -1386,8 +1461,9 @@ export class GameEngine {
     }
     this.addFloatingText(PLAYFIELD_LEFT + PLAYFIELD_WIDTH * 0.5, GAME_HEIGHT * 0.34, label, '#fda4af');
 
-    // High-damage blast strike (heavy hit without auto-instakilling bosses/elites!)
-    const blastDamage = 180 * this.getMetaDamageMultiplier();
+    // High-damage blast strike scaled by BOMB symbol level (120 at Lv.1 -> 320 at Lv.5)!
+    const bombStats = getSlotBombStats(this.getSlotLevel('bomb'));
+    const blastDamage = bombStats.damage * this.getMetaDamageMultiplier();
     for (const e of s.enemies) {
       this.damageEnemy(e, blastDamage);
     }
@@ -1769,7 +1845,11 @@ export class GameEngine {
         }
       }
       e.patternFrame += 1;
-      if (e.patternFrame >= Math.max(15, pattern.loopFrames)) {
+      const effectiveLoop = Math.max(
+        18,
+        Math.round(Math.max(15, pattern.loopFrames) / this.getPressureCadenceScale()),
+      );
+      if (e.patternFrame >= effectiveLoop) {
         e.patternFrame = 0;
         e.activePatternIdx = (e.activePatternIdx + 1) % activeList.length;
       }
@@ -1891,7 +1971,7 @@ export class GameEngine {
     e.hp -= amount;
     e.hitFlash = 0.06;
     this.sound.enemyHit();
-    this.addSlotGauge(Math.min(1.5, amount * 0.05));
+    this.addSlotGauge(Math.min(1.0, amount * 0.032));
 
     if (e.hp <= 0) {
       // Boss phase transition -> enter invulnerable Transformation Sequence!
@@ -2070,6 +2150,7 @@ export class GameEngine {
     s.stageTime = 0;
     s.stageEventIndex = 0;
     s.bossSpawned = false;
+    this.rushNotified = false;
     s.warningTimer = 0;
     s.enemyBullets.length = 0;
     p.invulnTimer = Math.max(p.invulnTimer, 2.2);
@@ -2084,7 +2165,7 @@ export class GameEngine {
   private deploySlotDroneSquad(): number {
     const s = this.state;
     const p = s.player;
-    const count = getSlotDroneCount(this.meta.accountUpgrades.droneCount ?? 0);
+    const count = getSlotDroneStats(this.getSlotLevel('drone')).count;
     s.drones = [];
     for (let i = 0; i < count; i++) {
       const angle = (i * Math.PI * 2) / count;
@@ -2137,12 +2218,16 @@ export class GameEngine {
     const f = s.force;
     const next = [];
 
-    const bulletTimeScale = this.hasSlotBuff('aegis') ? 0.62 : 1;
+    const aegisStats = getSlotAegisStats(this.getSlotLevel('aegis'));
+    const bulletTimeScale = this.hasSlotBuff('aegis') ? aegisStats.bulletTimeScale : 1;
+    const pressureSpeedScale = this.getPressureBulletSpeedScale();
     const effDt = dt * bulletTimeScale;
+    const velocityPressureMult =
+      pressureSpeedScale / Math.max(0.1, this.balance.enemyBulletSpeedScale);
 
     for (const b of s.enemyBullets) {
       if (b.pathMotion) {
-        b.pathMotion.localFrame += this.balance.enemyBulletSpeedScale * bulletTimeScale;
+        b.pathMotion.localFrame += pressureSpeedScale * bulletTimeScale;
         const pos = evaluatePathAtFrame(
           b.pathMotion.keyframes,
           b.pathMotion.localFrame,
@@ -2151,15 +2236,15 @@ export class GameEngine {
         if (pos) {
           b.x = b.pathMotion.originX + pos.dx;
           b.y = b.pathMotion.originY + pos.dy;
-          b.vx = pos.vx * 60 * this.balance.enemyBulletSpeedScale;
-          b.vy = pos.vy * 60 * this.balance.enemyBulletSpeedScale;
+          b.vx = pos.vx * 60 * pressureSpeedScale;
+          b.vy = pos.vy * 60 * pressureSpeedScale;
         } else {
-          b.x += b.vx * effDt;
-          b.y += b.vy * effDt;
+          b.x += b.vx * effDt * velocityPressureMult;
+          b.y += b.vy * effDt * velocityPressureMult;
         }
       } else {
-        b.x += b.vx * effDt;
-        b.y += b.vy * effDt;
+        b.x += b.vx * effDt * velocityPressureMult;
+        b.y += b.vy * effDt * velocityPressureMult;
       }
       b.age += dt;
 
@@ -2581,7 +2666,7 @@ export class GameEngine {
       slot.pendingBombStrikes = 0;
       slot.nextBombStrikeTimer = 0;
       slot.totalBombStrikes = 0;
-      slot.targetGrid = generateSlotTargetGrid();
+      slot.targetGrid = generateSlotTargetGrid(this.getSlotLevel('seven'));
       this.sound.slotStart();
       this.addFloatingText(s.player.x, s.player.y - 44, 'CHRONO SLOT SPIN!!', '#fde047');
     }
@@ -2667,18 +2752,30 @@ export class GameEngine {
           const isSeven = uniqueBuffs.includes('seven');
           const hasBomb = uniqueBuffs.includes('bomb');
           const isBombOnly = uniqueBuffs.length === 1 && hasBomb;
+          const bombStats = getSlotBombStats(this.getSlotLevel('bomb'));
           const totalStrikes = hasBomb || isSeven ? Math.max(1, lines.length) : 0;
-          const minBombDuration = totalStrikes > 0 ? (totalStrikes - 1) * 3.0 + 2.6 : 0;
+          const minBombDuration =
+            totalStrikes > 0 ? (totalStrikes - 1) * bombStats.followUpDelay + 2.4 : 0;
+
+          // Compute dynamic buff duration from the player's upgraded Chrono Slot symbol levels!
+          let bestDuration = 6;
+          for (const sym of uniqueBuffs) {
+            if (sym === 'rapid') bestDuration = Math.max(bestDuration, getSlotRapidStats(this.getSlotLevel('rapid')).duration);
+            else if (sym === 'power') bestDuration = Math.max(bestDuration, getSlotPowerStats(this.getSlotLevel('power')).duration);
+            else if (sym === 'aegis') bestDuration = Math.max(bestDuration, getSlotAegisStats(this.getSlotLevel('aegis')).duration);
+            else if (sym === 'drone') bestDuration = Math.max(bestDuration, getSlotDroneStats(this.getSlotLevel('drone')).duration);
+            else if (sym === 'seven') bestDuration = Math.max(bestDuration, getSlotSevenStats(this.getSlotLevel('seven')).duration);
+          }
 
           slot.buffDuration = isBombOnly
             ? minBombDuration
-            : Math.max(minBombDuration, 12 + Math.max(0, lines.length - 1) * 3);
+            : Math.max(minBombDuration, bestDuration + Math.max(0, lines.length - 1) * 2.5);
           slot.buffTimer = slot.buffDuration;
           slot.phase = 'active';
           slot.bingoFlash = 1.0;
           slot.totalBombStrikes = totalStrikes;
           slot.pendingBombStrikes = Math.max(0, totalStrikes - 1);
-          slot.nextBombStrikeTimer = slot.pendingBombStrikes > 0 ? 3.0 : 0;
+          slot.nextBombStrikeTimer = slot.pendingBombStrikes > 0 ? bombStats.followUpDelay : 0;
 
           this.sound.slotBingo(lines.length, isSeven);
           this.spawnBurst(s.player.x, s.player.y, isSeven ? '#e879f9' : '#fde047', 26, 260);
@@ -2757,7 +2854,7 @@ export class GameEngine {
               : `💣 BINGO STRIKE [${strikeIdx}/${slot.totalBombStrikes}]!! 빠방!!`,
           );
           if (slot.pendingBombStrikes > 0) {
-            slot.nextBombStrikeTimer = 3.0;
+            slot.nextBombStrikeTimer = getSlotBombStats(this.getSlotLevel('bomb')).followUpDelay;
           }
         }
       }

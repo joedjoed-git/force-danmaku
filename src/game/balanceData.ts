@@ -25,21 +25,21 @@ export interface BalanceConfig {
   bombGainBoss: number;
 }
 
-const BALANCE_STORAGE_KEY = 'force_danmaku_balance_v12';
+const BALANCE_STORAGE_KEY = 'force_danmaku_balance_v13';
 
 export function createDefaultBalance(): BalanceConfig {
   return {
     maxStages: 10,
-    normalHpMin: 1.15,
-    normalHpMax: 3.4,
-    eliteHpMin: 2.3,
-    eliteHpMax: 7.5,
-    bossHpMin: 4.5,
-    bossHpMax: 22.0,
-    bossBulletBoostPerStage: 0.3,
-    enemyBulletSpeedScale: 0.95,
+    normalHpMin: 1.2,
+    normalHpMax: 3.6,
+    eliteHpMin: 2.4,
+    eliteHpMax: 7.8,
+    bossHpMin: 5.0,
+    bossHpMax: 23.0,
+    bossBulletBoostPerStage: 0.32,
+    enemyBulletSpeedScale: 0.98,
     enemyBulletSizeScale: 1.0,
-    enemyBulletDensityScale: 0.7,
+    enemyBulletDensityScale: 0.78,
     enemySpawnCountScale: 2.0,
     maxMultishot: 20,
     eliteDropsShotItem: true,
@@ -47,10 +47,10 @@ export function createDefaultBalance(): BalanceConfig {
     shieldMaxHp: 3,
     shieldDropChance: 0,
     gemBonusScore: 10000,
-    bombPassiveRate: 1.05,
-    bombGainNormal: 3.75,
-    bombGainElite: 8.5,
-    bombGainBoss: 17.5,
+    bombPassiveRate: 0.75,
+    bombGainNormal: 2.4,
+    bombGainElite: 6.0,
+    bombGainBoss: 14.0,
   };
 }
 

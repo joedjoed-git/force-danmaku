@@ -31,7 +31,7 @@ export interface StageDef {
   events: StageSpawnEvent[];
 }
 
-const STAGE_STORAGE_KEY = 'force_danmaku_stages_v6';
+const STAGE_STORAGE_KEY = 'force_danmaku_stages_v7';
 
 export function makeEventId(): string {
   return `ev_${Math.random().toString(36).slice(2, 8)}`;
@@ -80,57 +80,65 @@ function buildExtendedPageEvents(
   bossSlots: number[],
   phaseNumber: number,
 ): StageSpawnEvent[] {
-  // 4x Extended Phase Pacing (~296s / ~5 min until Boss arrival):
-  // 10 rhythmic wave blocks (~28.5s each) with alternating mirrored lanes, mid-phase elite surges,
-  // and gentle breathing windows between blocks so Chrono Slot spins shine!
+  // Tight 2m 26s Escalating Phase Arc (5 distinct intensity acts -> Final 30s Rush -> Boss!):
+  // Act 0 (0:00~0:27): Warm-up / Scouting
+  // Act 1 (0:27~0:54): Mirrored Lanes + Mid Elite Anchor
+  // Act 2 (0:54~1:21): Pressure Rise (upgraded pattern slots + tighter cadence)
+  // Act 3 (1:21~1:48): Heavy Push (extra drones + dual flank pressure)
+  // Act 4 (1:48~2:18): FINAL 30s RUSH! (dense swarm + elite pincer before Boss!)
+  // 2:22 Boss Warning -> 2:26 Boss Arrival
   const events: StageSpawnEvent[] = [];
-  const totalBlocks = 10;
-  const blockStride = 28.5; // 10 * 28.5 = 285s -> brief calm -> Warning at 292s -> Boss at 296s
+  const actOffsets = [0, 27, 54, 81, 108];
+  const actTimeScales = [1.0, 0.98, 0.94, 0.9, 0.84];
 
-  for (let b = 0; b < totalBlocks; b++) {
-    const offset = b * blockStride;
+  for (let b = 0; b < actOffsets.length; b++) {
+    const offset = actOffsets[b];
+    const timeScale = actTimeScales[b];
     const mirror = b % 2 === 1;
-    const latePhase = b >= 6;
+    const isFinalRush = b === 4;
 
     for (const e of act1) {
-      const t = Number((offset + e.time * 1.04).toFixed(1));
-      if (t > 286) continue;
+      const t = Number((offset + e.time * timeScale).toFixed(1));
+      if (t > 138) continue;
       const yPos = mirror
         ? Math.max(80, Math.min(GAME_HEIGHT - 80, GAME_HEIGHT - e.spawnY))
         : e.spawnY;
       const upgradedSlots =
-        (e.monsterId === 'gunship' || e.monsterId === 'cruiser') && (phaseNumber >= 2 || b >= 4)
+        (e.monsterId === 'gunship' || e.monsterId === 'cruiser') && (phaseNumber >= 2 || b >= 2)
           ? [1, 2]
           : e.patternSlots;
+      const extraCount = isFinalRush && e.monsterId === 'drone' ? 2 : b >= 3 && e.monsterId === 'drone' ? 1 : 0;
       events.push({
         ...e,
         id: makeEventId(),
         time: t,
         spawnY: yPos,
         spacingY: mirror ? -e.spacingY : e.spacingY,
-        count: latePhase && e.monsterId === 'drone' ? e.count + 1 : e.count,
+        count: e.count + extraCount,
         patternSlots: upgradedSlots,
       });
     }
 
-    // Rhythmic mid-block elite anchor every 2 blocks (~52s, 109s, 166s, 223s, 280s)
-    if (b % 2 === 1) {
-      const eliteTime = Number((offset + 24.0).toFixed(1));
-      if (eliteTime <= 286) {
-        if (b >= 5 || phaseNumber >= 2) {
-          events.push(ev(eliteTime, 'cruiser', 220, 1, 0, [1, 2]));
-          events.push(ev(eliteTime, 'cruiser', 500, 1, 0, [1, 2]));
-        } else {
-          events.push(ev(eliteTime, 'gunship', 240, 1, 0, [1]));
-          events.push(ev(eliteTime, 'gunship', 480, 1, 0, [1]));
-        }
-      }
+    // Mid-act escalating elite anchors
+    if (b === 1) {
+      events.push(ev(Number((offset + 21.0).toFixed(1)), phaseNumber >= 2 ? 'cruiser' : 'gunship', 360, 1, 0, [1, 2]));
+    } else if (b === 3) {
+      events.push(ev(Number((offset + 19.5).toFixed(1)), 'gunship', 220, 1, 0, [1, 2]));
+      events.push(ev(Number((offset + 22.5).toFixed(1)), phaseNumber >= 2 ? 'cruiser' : 'gunship', 500, 1, 0, [1, 2]));
+    } else if (isFinalRush) {
+      // Climax Final 30s Rush pincer waves!
+      events.push(ev(112.0, 'drone', 170, 4, 42, [1]));
+      events.push(ev(116.5, 'gunship', 240, 1, 0, [1, 2]));
+      events.push(ev(121.0, 'drone', 550, 4, -42, [1]));
+      events.push(ev(126.0, phaseNumber >= 2 ? 'cruiser' : 'gunship', 480, 1, 0, [1, 2]));
+      events.push(ev(131.5, 'cruiser', 360, 1, 0, [1, 2]));
+      events.push(ev(134.0, 'drone', 220, 3, 120, [1]));
     }
   }
 
-  // Calm pre-boss breathing window -> Boss Warning (292s) -> Boss Arrival (296s)
-  events.push(warn(292.0));
-  events.push(ev(296.0, 'boss', GAME_HEIGHT / 2, 1, 0, bossSlots, GAME_WIDTH + 100));
+  // Brief 4s calm breath -> Boss Warning (142s / 2:22) -> Boss Arrival (146s / 2:26)
+  events.push(warn(142.0));
+  events.push(ev(146.0, 'boss', GAME_HEIGHT / 2, 1, 0, bossSlots, GAME_WIDTH + 100));
 
   events.sort((a, b) => a.time - b.time);
   return events;

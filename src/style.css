@@ -2059,6 +2059,12 @@ body {
   color: #6b5239;
 }
 
+.fe-shop-cat-slot {
+  background: #5b3b1e;
+  color: #fde68a;
+  border: 1px solid #2b1a12;
+}
+
 .fe-result-actions {
   width: 100%;
   display: grid;

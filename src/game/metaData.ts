@@ -1,8 +1,7 @@
-import { WitchId } from './types';
+import { SlotSymbolId, WitchId } from './types';
 
 export type AccountUpgradeId =
   | 'revive'
-  | 'droneCount'
   | 'attackPower'
   | 'slotSpeed'
   | 'coinGreed'
@@ -29,10 +28,23 @@ export interface WitchMetaDef {
   maxLevel: number;
 }
 
+export interface SlotUpgradeDef {
+  id: SlotSymbolId;
+  icon: string;
+  name: string;
+  tag: string;
+  desc: string;
+  color: string;
+  maxLevel: number;
+  costs: number[]; // length 4: Lv1->2, Lv2->3, Lv3->4, Lv4->5
+  formatValue: (level: number) => string;
+}
+
 export interface MetaProgress {
   coins: number;
   totalExp: number;
   accountUpgrades: Record<AccountUpgradeId, number>;
+  slotLevels: Record<SlotSymbolId, number>;
   unlockedWitches: WitchId[];
   witchLevels: Record<WitchId, number>;
   singleWitchMigrated?: boolean;
@@ -53,19 +65,6 @@ export const ACCOUNT_UPGRADE_DEFS: AccountUpgradeDef[] = [
       if (lv === 1) return '1회 부활 · HP 1 + 탄막 소거';
       if (lv === 2) return '1회 부활 · HP 2(풀) + 3.5초 무적';
       return '1회 부활 · HP 2(풀) + 크로노 슬롯 100% (MAX)';
-    },
-  },
-  {
-    id: 'droneCount',
-    icon: '🛸',
-    title: '드론 편대 증설',
-    desc: '1→2→3단계 완성마다 슬롯 드론 +1기 (기본 2기)',
-    maxLevel: 6,
-    costs: [70, 125, 190, 280, 410, 580],
-    formatValue: (lv) => {
-      const total = 2 + Math.floor(lv / 3);
-      const step = lv % 3;
-      return lv >= 6 ? `${total}기 출격 (MAX)` : `${total}기 출격 (조각 ${step}/3)`;
     },
   },
   {
@@ -103,6 +102,161 @@ export const ACCOUNT_UPGRADE_DEFS: AccountUpgradeDef[] = [
     maxLevel: 5,
     costs: [70, 140, 240, 380, 600],
     formatValue: (lv) => `+${lv * 6}% SPD`,
+  },
+];
+
+export function getSlotBombStats(lv: number): { damage: number; followUpDelay: number } {
+  const c = Math.max(1, Math.min(5, Math.floor(lv)));
+  return {
+    damage: 120 + (c - 1) * 50,
+    followUpDelay: Number(Math.max(1.8, 3.0 - (c - 1) * 0.3).toFixed(1)),
+  };
+}
+
+export function getSlotRapidStats(lv: number): {
+  duration: number;
+  fireRateMult: number;
+  bonusShots: number;
+} {
+  const c = Math.max(1, Math.min(5, Math.floor(lv)));
+  const mults = [0.8, 0.74, 0.68, 0.63, 0.58];
+  const bonus = [1, 1, 2, 2, 3];
+  return {
+    duration: 6 + (c - 1) * 1.5,
+    fireRateMult: mults[c - 1],
+    bonusShots: bonus[c - 1],
+  };
+}
+
+export function getSlotPowerStats(lv: number): { duration: number; dmgMult: number } {
+  const c = Math.max(1, Math.min(5, Math.floor(lv)));
+  return {
+    duration: 6 + (c - 1) * 1.5,
+    dmgMult: Number((1.3 + (c - 1) * 0.2).toFixed(2)),
+  };
+}
+
+export function getSlotAegisStats(lv: number): { duration: number; bulletTimeScale: number } {
+  const c = Math.max(1, Math.min(5, Math.floor(lv)));
+  return {
+    duration: 5 + (c - 1) * 1.5,
+    bulletTimeScale: Number(Math.max(0.52, 0.8 - (c - 1) * 0.07).toFixed(2)),
+  };
+}
+
+export function getSlotDroneStats(lv: number): {
+  duration: number;
+  count: number;
+  fireInterval: number;
+} {
+  const c = Math.max(1, Math.min(5, Math.floor(lv)));
+  const counts = [1, 2, 2, 3, 4];
+  return {
+    duration: 6 + (c - 1) * 1.5,
+    count: counts[c - 1],
+    fireInterval: Number(Math.max(0.13, 0.23 - (c - 1) * 0.025).toFixed(3)),
+  };
+}
+
+export function getSlotSevenStats(lv: number): {
+  duration: number;
+  sevenWeight: number;
+  doubleBingoChance: number;
+} {
+  const c = Math.max(1, Math.min(5, Math.floor(lv)));
+  return {
+    duration: 7 + (c - 1) * 1.5,
+    sevenWeight: Number((0.08 + (c - 1) * 0.03).toFixed(2)),
+    doubleBingoChance: Number((0.06 + (c - 1) * 0.05).toFixed(2)),
+  };
+}
+
+export const SLOT_UPGRADE_DEFS: SlotUpgradeDef[] = [
+  {
+    id: 'bomb',
+    icon: '💣',
+    name: '크로노 폭격 (BOMB)',
+    tag: 'SLOT SYMBOL · BLAST',
+    desc: '화면 전체 적 탄막 소거 + 광역 폭격\n강화 시 폭격 화력↑ & 2줄 빙고 연타 간격 단축',
+    color: '#fb7185',
+    maxLevel: 5,
+    costs: [70, 140, 240, 380],
+    formatValue: (lv) => {
+      const s = getSlotBombStats(lv);
+      return `폭격 ${s.damage} DMG · 연타 ${s.followUpDelay}초`;
+    },
+  },
+  {
+    id: 'rapid',
+    icon: '🔥',
+    name: '연사 폭주 (RAPID)',
+    tag: 'SLOT SYMBOL · HASTE',
+    desc: '일정 시간 공격 속도 대폭 가속 + 임시 발사체 추가\n강화 시 지속시간·연사속도·임시 탄환 증가',
+    color: '#fb923c',
+    maxLevel: 5,
+    costs: [70, 140, 240, 380],
+    formatValue: (lv) => {
+      const s = getSlotRapidStats(lv);
+      const pct = Math.round((1 / s.fireRateMult - 1) * 100);
+      return `${s.duration}초 · 연사 +${pct}% · 임시 +${s.bonusShots}발`;
+    },
+  },
+  {
+    id: 'power',
+    icon: '⚡',
+    name: '화력 증폭 (POWER)',
+    tag: 'SLOT SYMBOL · OVERDRIVE',
+    desc: '지속 중 모든 마녀 공격의 데미지 배율 증폭\n강화 시 지속시간과 화력 배율 대폭 상승',
+    color: '#facc15',
+    maxLevel: 5,
+    costs: [70, 140, 240, 380],
+    formatValue: (lv) => {
+      const s = getSlotPowerStats(lv);
+      return `${s.duration}초 · 모든 데미지 ${s.dmgMult}배`;
+    },
+  },
+  {
+    id: 'aegis',
+    icon: '🛡',
+    name: '무제한 쉴드 (AEGIS)',
+    tag: 'SLOT SYMBOL · BARRIER',
+    desc: '지속 중 무한 방어막 전개 + 적 탄막 시간 감속\n강화 시 쉴드 지속시간과 탄막 감속률 대폭 강화',
+    color: '#38bdf8',
+    maxLevel: 5,
+    costs: [75, 150, 260, 400],
+    formatValue: (lv) => {
+      const s = getSlotAegisStats(lv);
+      const slowPct = Math.round((1 - s.bulletTimeScale) * 100);
+      return `${s.duration}초 · 무한 쉴드 · 탄막 ${slowPct}% 감속`;
+    },
+  },
+  {
+    id: 'drone',
+    icon: '🛸',
+    name: '드론 편대 (DRONE)',
+    tag: 'SLOT SYMBOL · SQUADRON',
+    desc: '좌측에서 지원 드론 편대 출격, 종료 시 철수\n강화 시 출격 기체 수(1→4기)·연사력·지속시간 증가',
+    color: '#34d399',
+    maxLevel: 5,
+    costs: [75, 150, 260, 400],
+    formatValue: (lv) => {
+      const s = getSlotDroneStats(lv);
+      return `${s.duration}초 · 드론 ${s.count}기 · 연사 ${s.fireInterval}s`;
+    },
+  },
+  {
+    id: 'seven',
+    icon: '7',
+    name: '777 잭팟 (JACKPOT)',
+    tag: 'SLOT SYMBOL · LUCK',
+    desc: '폭격+연사+화력+영구 +1 SHOT 동시 발동!\n강화 시 777 출현률 & 더블 빙고 확률 대폭 상승',
+    color: '#e879f9',
+    maxLevel: 5,
+    costs: [90, 180, 310, 480],
+    formatValue: (lv) => {
+      const s = getSlotSevenStats(lv);
+      return `${s.duration}초 · 777 ${Math.round(s.sevenWeight * 100)}% · 더블빙고 ${Math.round(s.doubleBingoChance * 100)}%`;
+    },
   },
 ];
 
@@ -155,11 +309,18 @@ export function createDefaultMeta(): MetaProgress {
     totalExp: 0,
     accountUpgrades: {
       revive: 0,
-      droneCount: 0,
       attackPower: 0,
       slotSpeed: 0,
       coinGreed: 0,
       moveSpeed: 0,
+    },
+    slotLevels: {
+      bomb: 1,
+      rapid: 1,
+      power: 1,
+      aegis: 1,
+      drone: 1,
+      seven: 1,
     },
     unlockedWitches: ['witch_a'],
     witchLevels: {
@@ -190,6 +351,7 @@ export function loadMetaProgress(): MetaProgress {
       coins: typeof parsed.coins === 'number' && Number.isFinite(parsed.coins) ? Math.max(0, Math.floor(parsed.coins)) : 0,
       totalExp: typeof parsed.totalExp === 'number' && Number.isFinite(parsed.totalExp) ? Math.max(0, Math.floor(parsed.totalExp)) : 0,
       accountUpgrades: { ...def.accountUpgrades, ...(parsed.accountUpgrades ?? {}) },
+      slotLevels: { ...def.slotLevels, ...(parsed.slotLevels ?? {}) },
       unlockedWitches: unlocked,
       witchLevels: levels,
       singleWitchMigrated: true,
