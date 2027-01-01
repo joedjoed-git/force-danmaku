@@ -33,11 +33,10 @@ import {
   SlotSymbolId,
   Star,
   UpgradeId,
-  UpgradeOption,
   WitchId,
 } from './types';
 
-export const SLOT_SYMBOLS: SlotSymbolId[] = ['bomb', 'rapid', 'power', 'aegis', 'seven'];
+export const SLOT_SYMBOLS: SlotSymbolId[] = ['bomb', 'rapid', 'power', 'aegis', 'drone', 'seven'];
 
 export const SLOT_SYMBOL_META: Record<
   SlotSymbolId,
@@ -55,7 +54,7 @@ export const SLOT_SYMBOL_META: Record<
     icon: '🔥',
     short: 'RAPID',
     title: '연사 폭주',
-    desc: '공격속도 대폭↑ + 발사체 +2',
+    desc: '공격속도 대폭↑ + 임시 +2발',
     color: '#fb923c',
     bg: 'rgba(249, 115, 22, 0.24)',
   },
@@ -75,11 +74,19 @@ export const SLOT_SYMBOL_META: Record<
     color: '#38bdf8',
     bg: 'rgba(56, 189, 248, 0.24)',
   },
+  drone: {
+    icon: '🛸',
+    short: 'DRONE',
+    title: '드론 소환 +1',
+    desc: '오빗 드론 영구 추가 + 2배 연사',
+    color: '#34d399',
+    bg: 'rgba(52, 211, 153, 0.24)',
+  },
   seven: {
     icon: '7',
     short: '777!',
     title: '777 잭팟',
-    desc: '폭탄 + 연사 + 화력 1.6배',
+    desc: '폭탄 + 연사 + 화력 + 발사체 +1',
     color: '#e879f9',
     bg: 'rgba(232, 121, 249, 0.28)',
   },
@@ -116,11 +123,21 @@ function createInitialSlotState(): SlotMachineState {
 
 function pickWeightedSlotSymbol(): SlotSymbolId {
   const r = Math.random();
-  if (r < 0.24) return 'bomb';
-  if (r < 0.48) return 'rapid';
-  if (r < 0.7) return 'power';
-  if (r < 0.9) return 'aegis';
+  if (r < 0.2) return 'bomb';
+  if (r < 0.4) return 'rapid';
+  if (r < 0.58) return 'power';
+  if (r < 0.74) return 'aegis';
+  if (r < 0.9) return 'drone';
   return 'seven';
+}
+
+function getPageSubtitle(pageNum: number): string {
+  if (pageNum === 1) return '위 세계의 마을 — 구릿빛 황혼';
+  if (pageNum === 2) return '아래 세계의 마을 — 깊은 밤';
+  if (pageNum === 3) return '어두운 밤 하늘 — 폭풍의 달';
+  if (pageNum === 4) return '충돌 직전의 두 세계';
+  if (pageNum >= 10) return '최종 페이지 — 두 세계의 경계';
+  return '중간계의 끝없는 저항';
 }
 
 function generateSlotTargetGrid(): SlotSymbolId[] {
@@ -196,6 +213,9 @@ export function createInitialState(
     shakeTimer: 0,
     shakeIntensity: 0,
     warningTimer: 0,
+    pageBannerTimer: 0,
+    pageBannerTitle: '',
+    pageBannerSub: '',
     bossSpawned: false,
     bossDeathSeq: null,
     playerDeathSeq: null,
@@ -368,12 +388,9 @@ export class GameEngine {
       getWitchStartingShot(witchLv),
     );
 
-    this.addFloatingText(
-      PLAYFIELD_LEFT + PLAYFIELD_WIDTH * 0.5,
-      GAME_HEIGHT * 0.36,
-      `STAGE ${this.startStageNumber} START!`,
-      '#38bdf8',
-    );
+    this.state.pageBannerTimer = 2.4;
+    this.state.pageBannerTitle = `PAGE ${this.startStageNumber}`;
+    this.state.pageBannerSub = getPageSubtitle(this.startStageNumber);
   }
 
   public restartCurrentStage(): void {
@@ -553,6 +570,9 @@ export class GameEngine {
 
     if (s.warningTimer > 0) {
       s.warningTimer = Math.max(0, s.warningTimer - dt);
+    }
+    if (s.pageBannerTimer > 0) {
+      s.pageBannerTimer = Math.max(0, s.pageBannerTimer - dt);
     }
     if (s.chainTimer > 0) {
       s.chainTimer -= dt;
@@ -1002,7 +1022,7 @@ export class GameEngine {
       drone.fireCooldown = Math.max(0, drone.fireCooldown - dt);
 
       if (drone.fireCooldown <= 0) {
-        drone.fireCooldown = 0.36;
+        drone.fireCooldown = this.hasSlotBuff('drone') ? 0.18 : 0.36;
 
         let targetAngle = p.aimAngle;
         let bestDistSq = Infinity;
@@ -1017,68 +1037,22 @@ export class GameEngine {
           }
         }
 
-        const spd = 980;
+      const dmgMult =
+        (this.hasSlotBuff('power') ? 1.8 : this.hasSlotBuff('seven') ? 1.6 : 1) *
+        this.getMetaDamageMultiplier();
+      const spd = 980;
         s.playerBullets.push({
           x: drone.x,
           y: drone.y,
           vx: Math.cos(targetAngle) * spd,
           vy: Math.sin(targetAngle) * spd,
           radius: Math.round(7 * 1.5),
-          damage: 9.5,
+          damage: 9.5 * dmgMult,
           color: COLORS.bulletDrone,
           fromForce: false,
         });
       }
     }
-  }
-
-  private enterUpgradeSelection(): void {
-    const s = this.state;
-    const p = s.player;
-    const u = p.upgrades;
-    const maxShot = this.balance.maxMultishot;
-    const isMaxShot = u.multishot >= maxShot;
-
-    const options: UpgradeOption[] = [
-      {
-        id: 'bomb',
-        keyLabel: '1',
-        title: '크로노 슬롯 가속',
-        subtitle: `CHRONO SLOT 충전 속도 Lv.${u.bombRateLevel + 1} (+25%)`,
-        desc: '3×3 크로노 슬롯의 자연 충전 및\n공격·처치·보석 충전 속도가 +25% 상승합니다.',
-        accent: '#f43f5e',
-        currentLevel: u.bombRateLevel,
-      },
-    ];
-
-    if (!isMaxShot) {
-      options.push({
-        id: 'multishot',
-        keyLabel: String(options.length + 1),
-        title: '발사체 수량 증가',
-        subtitle: `SHOT  ${u.multishot} → ${u.multishot + 1} (최대 ${maxShot})`,
-        desc:
-          p.witchId === 'witch_b'
-            ? '직선 발사체 증가(최대 10) 및\n중간 단계마다 유도 레이저가 추가됩니다.'
-            : '메인 샷의 부채꼴 발사 수량이\n+1 증가합니다.',
-        accent: '#38bdf8',
-        currentLevel: u.multishot,
-      });
-    }
-
-    options.push({
-      id: 'drone',
-      keyLabel: String(options.length + 1),
-      title: '드론 획득',
-      subtitle: `ORBIT DRONE  ${u.drones}기 → ${u.drones + 1}기`,
-      desc: '기체 주위를 선회하며 가까운 적을\n자동 조준 공격하는 드론을 추가합니다.',
-      accent: '#34d399',
-      currentLevel: u.drones,
-    });
-
-    s.upgradeOptions = options;
-    s.hoveredUpgradeIndex = 0;
-    s.mode = 'upgrade';
   }
 
   private updateUpgradeSelection(input: InputState): void {
@@ -1903,7 +1877,7 @@ export class GameEngine {
       }
     }
 
-    // Phase 3 (2.45s): Sequence complete -> Stage Clear Coin Bonus + Upgrade Menu or Stage 10 Ending!
+    // Phase 3 (2.45s): Sequence complete -> Page Clear Coin Bonus + Seamless Next Page (NO upgrade pause!)
     if (seq.timer >= seq.duration) {
       s.bossDeathSeq = null;
       this.grantRunCoins(50 * s.stageNumber);
@@ -1912,9 +1886,49 @@ export class GameEngine {
         this.sound.victoryFanfare();
         s.mode = 'clear';
       } else {
-        this.enterUpgradeSelection();
+        this.advanceToNextPage();
       }
     }
+  }
+
+  private advanceToNextPage(): void {
+    const s = this.state;
+    const p = s.player;
+    s.stageNumber += 1;
+    s.stageTime = 0;
+    s.stageEventIndex = 0;
+    s.bossSpawned = false;
+    s.warningTimer = 0;
+    s.enemyBullets.length = 0;
+    p.invulnTimer = Math.max(p.invulnTimer, 1.6);
+    s.pageBannerTimer = 2.6;
+    s.pageBannerTitle = `PAGE ${s.stageNumber}`;
+    s.pageBannerSub = getPageSubtitle(s.stageNumber);
+    this.sound.upgradeSelect();
+  }
+
+  private addOrbitDrone(): boolean {
+    const s = this.state;
+    const p = s.player;
+    const maxDrones = 6;
+    if (p.upgrades.drones >= maxDrones) {
+      this.grantRunCoins(35);
+      return false;
+    }
+    p.upgrades.drones += 1;
+    const total = p.upgrades.drones;
+    const baseAngle = s.drones.length > 0 ? s.drones[0].angle : 0;
+    s.drones = [];
+    for (let i = 0; i < total; i++) {
+      const angle = baseAngle + (i * Math.PI * 2) / total;
+      s.drones.push({
+        angle,
+        x: p.x + Math.cos(angle) * 54,
+        y: p.y + Math.sin(angle) * 54,
+        fireCooldown: 0.12 * i,
+      });
+    }
+    return true;
   }
 
   private cancelAllEnemyBullets(pointsPerBullet: number): void {
@@ -2421,7 +2435,7 @@ export class GameEngine {
           this.sound.slotBingo(lines.length, isSeven);
           this.spawnBurst(s.player.x, s.player.y, isSeven ? '#e879f9' : '#fde047', 26, 260);
 
-          // Instant activation effects: BOMB detonates immediately ("빠방!!"), AEGIS refills shield, 777 triggers Jackpot Bomb!
+          // Instant activation effects: BOMB detonates ("빠방!!"), AEGIS refills shield, DRONE adds permanent Orbit Drone, 777 grants +1 SHOT & Jackpot Bomb!
           if (hasBomb || isSeven) {
             this.triggerSlotBomb(isSeven ? '★ 777 JACKPOT BOMB!! 빠방!! ★' : '💣 BINGO BOMB!! 빠방!!');
           }
@@ -2435,6 +2449,24 @@ export class GameEngine {
             f.active = true;
             f.maxHp = Math.max(1, this.balance.shieldMaxHp);
             f.hp = f.maxHp;
+          }
+          if (uniqueBuffs.includes('drone')) {
+            const added = this.addOrbitDrone();
+            this.addFloatingText(
+              s.player.x,
+              s.player.y - 52,
+              added ? `🛸 ORBIT DRONE +1 (${s.player.upgrades.drones}기)` : '🛸 DRONE MAX! +35🪙',
+              '#34d399',
+            );
+          }
+          if (isSeven && s.player.upgrades.multishot < this.balance.maxMultishot) {
+            s.player.upgrades.multishot += 1;
+            this.addFloatingText(
+              s.player.x,
+              s.player.y - 72,
+              `777 BONUS! SHOT +1 (${s.player.upgrades.multishot}/${this.balance.maxMultishot})`,
+              '#f0abfc',
+            );
           }
 
           const titles = uniqueBuffs.map((b) => SLOT_SYMBOL_META[b].title).join(' + ');

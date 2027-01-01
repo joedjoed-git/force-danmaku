@@ -1249,13 +1249,13 @@ export class GameRenderer {
 
     ctx.save();
 
-    // Top-left of Playfield (right of Fixed Left Sidebar): Stage, Score, Chain, Graze, Upgrades
+    // Top-left of Playfield (right of Fixed Left Sidebar): Page, Score, Chain, Graze, Upgrades
     const hudLeft = PLAYFIELD_LEFT + 18;
     const playCenterX = PLAYFIELD_LEFT + PLAYFIELD_WIDTH * 0.5;
 
     ctx.font = '700 13px ui-monospace, SFMono-Regular, Consolas, monospace';
     ctx.fillStyle = '#38bdf8';
-    ctx.fillText(`STAGE ${state.stageNumber}`, hudLeft, 24);
+    ctx.fillText(`PAGE ${state.stageNumber}`, hudLeft, 24);
     ctx.fillStyle = '#94a3b8';
     ctx.fillText('SCORE', hudLeft + 80, 24);
     ctx.font = '700 24px ui-monospace, SFMono-Regular, Consolas, monospace';
@@ -1366,6 +1366,29 @@ export class GameRenderer {
       ctx.font = '800 38px ui-monospace, SFMono-Regular, Consolas, monospace';
       ctx.fillStyle = `rgba(255, 228, 230, ${0.7 + pulse * 0.3})`;
       ctx.fillText('WARNING // BOSS APPROACHING', playCenterX, GAME_HEIGHT / 2 + 12);
+    }
+
+    // Seamless Non-Blocking Page Transition Banner (PAGE 1 -> PAGE 2 -> ...)
+    if (state.pageBannerTimer > 0) {
+      const t = state.pageBannerTimer;
+      const alpha = t < 0.45 ? t / 0.45 : t > 2.15 ? Math.max(0, (2.6 - t) / 0.45) : 1;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.fillStyle = 'rgba(8, 13, 28, 0.72)';
+      ctx.fillRect(PLAYFIELD_LEFT, GAME_HEIGHT * 0.33 - 38, PLAYFIELD_WIDTH, 86);
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.65)';
+      ctx.fillRect(PLAYFIELD_LEFT, GAME_HEIGHT * 0.33 - 38, PLAYFIELD_WIDTH, 2);
+      ctx.fillRect(PLAYFIELD_LEFT, GAME_HEIGHT * 0.33 + 46, PLAYFIELD_WIDTH, 2);
+
+      ctx.textAlign = 'center';
+      ctx.font = '900 34px ui-monospace, SFMono-Regular, Consolas, monospace';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(`— ${state.pageBannerTitle} —`, playCenterX, GAME_HEIGHT * 0.33 + 2);
+
+      ctx.font = '600 15px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText(state.pageBannerSub, playCenterX, GAME_HEIGHT * 0.33 + 30);
+      ctx.restore();
     }
 
     ctx.restore();
@@ -1597,30 +1620,30 @@ export class GameRenderer {
       ctx.fillText('※ 폭탄은 빙고로만 발동!', cxMid, cardY + 95);
     }
 
-    // 6) Compact 5-Symbol Legend at bottom of Left Sidebar
-    const legY = cardY + cardH + 22;
+    // 6) Compact 6-Symbol Legend at bottom of Left Sidebar
+    const legY = cardY + cardH + 16;
     ctx.textAlign = 'left';
-    ctx.font = '700 10px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.font = '700 9.5px ui-monospace, SFMono-Regular, Consolas, monospace';
     ctx.fillStyle = '#64748b';
     ctx.fillText('BINGO SYMBOLS', 16, legY);
 
     SLOT_SYMBOLS.forEach((sym, i) => {
       const meta = SLOT_SYMBOL_META[sym];
-      const ry = legY + 20 + i * 38;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
-      ctx.fillRect(14, ry - 12, SIDEBAR_WIDTH - 28, 32);
+      const ry = legY + 16 + i * 33;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.fillRect(14, ry - 11, SIDEBAR_WIDTH - 28, 29);
 
-      ctx.font = sym === 'seven' ? '900 14px ui-monospace, monospace' : '700 13px "Segoe UI Emoji", sans-serif';
+      ctx.font = sym === 'seven' ? '900 13px ui-monospace, monospace' : '700 12.5px "Segoe UI Emoji", sans-serif';
       ctx.fillStyle = meta.color;
-      ctx.fillText(meta.icon, 22, ry + 5);
+      ctx.fillText(meta.icon, 21, ry + 5);
 
-      ctx.font = '700 11px "Segoe UI", sans-serif';
+      ctx.font = '700 10.5px "Segoe UI", sans-serif';
       ctx.fillStyle = '#e2e8f0';
-      ctx.fillText(meta.title, 44, ry + 1);
+      ctx.fillText(meta.title, 42, ry);
 
-      ctx.font = '500 9.5px "Segoe UI", sans-serif';
+      ctx.font = '500 9px "Segoe UI", sans-serif';
       ctx.fillStyle = '#94a3b8';
-      ctx.fillText(meta.desc, 44, ry + 14);
+      ctx.fillText(meta.desc, 42, ry + 12);
     });
 
     ctx.restore();

@@ -284,7 +284,7 @@ export interface PlayerDeathSeq {
   dust: PlayerDeathDust[];
 }
 
-export type SlotSymbolId = 'bomb' | 'rapid' | 'power' | 'aegis' | 'seven';
+export type SlotSymbolId = 'bomb' | 'rapid' | 'power' | 'aegis' | 'drone' | 'seven';
 
 export type SlotPhase = 'charging' | 'spinning' | 'active';
 
@@ -326,6 +326,9 @@ export interface GameState {
   shakeTimer: number;
   shakeIntensity: number;
   warningTimer: number;
+  pageBannerTimer: number;
+  pageBannerTitle: string;
+  pageBannerSub: string;
   bossSpawned: boolean;
   bossDeathSeq: BossDeathSeq | null;
   playerDeathSeq: PlayerDeathSeq | null;

@@ -29,6 +29,7 @@ export interface MetaProgress {
   accountUpgrades: Record<AccountUpgradeId, number>;
   unlockedWitches: WitchId[];
   witchLevels: Record<WitchId, number>;
+  singleWitchMigrated?: boolean;
 }
 
 const META_STORAGE_KEY = 'force_danmaku_meta_v1';
@@ -99,7 +100,7 @@ export const WITCH_META_DEFS: WitchMetaDef[] = [
     tag: 'TYPE B · LINEAR + LASER',
     desc: '직선 밀집탄 + 성장 시 곡선 유도 레이저\n안정적인 집중 화력형',
     accent: '#38bdf8',
-    unlockCost: 0,
+    unlockCost: 120,
     maxLevel: 10,
   },
   {
@@ -135,13 +136,14 @@ export function createDefaultMeta(): MetaProgress {
       coinGreed: 0,
       moveSpeed: 0,
     },
-    unlockedWitches: ['witch_a', 'witch_b'],
+    unlockedWitches: ['witch_a'],
     witchLevels: {
       witch_a: 1,
       witch_b: 1,
       witch_c: 1,
       witch_d: 1,
     },
+    singleWitchMigrated: true,
   };
 }
 
@@ -151,16 +153,26 @@ export function loadMetaProgress(): MetaProgress {
     const raw = localStorage.getItem(META_STORAGE_KEY);
     if (!raw) return def;
     const parsed = JSON.parse(raw) as Partial<MetaProgress>;
-    const unlocked = Array.isArray(parsed.unlockedWitches)
-      ? Array.from(new Set<WitchId>(['witch_a', 'witch_b', ...parsed.unlockedWitches]))
-      : def.unlockedWitches;
-    return {
+    const levels = { ...def.witchLevels, ...(parsed.witchLevels ?? {}) };
+    let unlocked = Array.isArray(parsed.unlockedWitches)
+      ? Array.from(new Set<WitchId>(['witch_a', ...parsed.unlockedWitches]))
+      : ['witch_a' as WitchId];
+    // One-time migration: Witch B now unlocks via Coins (unless already leveled up by player)
+    if (!parsed.singleWitchMigrated && (levels.witch_b ?? 1) <= 1) {
+      unlocked = unlocked.filter((id) => id !== 'witch_b');
+    }
+    const result: MetaProgress = {
       coins: typeof parsed.coins === 'number' && Number.isFinite(parsed.coins) ? Math.max(0, Math.floor(parsed.coins)) : 0,
       totalExp: typeof parsed.totalExp === 'number' && Number.isFinite(parsed.totalExp) ? Math.max(0, Math.floor(parsed.totalExp)) : 0,
       accountUpgrades: { ...def.accountUpgrades, ...(parsed.accountUpgrades ?? {}) },
       unlockedWitches: unlocked,
-      witchLevels: { ...def.witchLevels, ...(parsed.witchLevels ?? {}) },
+      witchLevels: levels,
+      singleWitchMigrated: true,
     };
+    if (!parsed.singleWitchMigrated) {
+      saveMetaProgress(result);
+    }
+    return result;
   } catch {
     return def;
   }

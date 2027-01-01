@@ -187,7 +187,7 @@ function openShop(tab: ShopTab = 'account'): void {
 
 function openWitchSelect(stageNumber: number): void {
   pendingStageNumber = stageNumber;
-  uiWitchStageBadge.textContent = `STAGE ${stageNumber} SORTIE`;
+  uiWitchStageBadge.textContent = `PAGE ${stageNumber} SORTIE`;
   renderWitchSelectGrid();
   activeSubScreen = 'witch';
 }
@@ -642,12 +642,12 @@ function syncFrontEndUI(): void {
     : `🪙 +${Math.floor(engine.state.runCoins).toLocaleString()} COINS`;
 
   if (mode === 'paused') {
-    uiPauseStage.textContent = `STAGE ${s.stageNumber}`;
+    uiPauseStage.textContent = `PAGE ${s.stageNumber}`;
   } else if (mode === 'gameover') {
-    uiGameOverStats.textContent = `STAGE ${s.stageNumber} · SCORE ${s.score} · GRAZE ${s.graze}`;
+    uiGameOverStats.textContent = `PAGE ${s.stageNumber} · SCORE ${s.score} · GRAZE ${s.graze}`;
     uiGameOverReward.textContent = rewardText;
   } else if (mode === 'clear') {
-    uiEndingStats.textContent = `FINAL SCORE ${s.score}  |  GRAZE ${s.graze}  |  SHOT ${s.player.upgrades.multishot}/${engine.balance.maxMultishot}  |  DRONE ${s.player.upgrades.drones}`;
+    uiEndingStats.textContent = `ALL 10 PAGES CLEAR · SCORE ${s.score} | GRAZE ${s.graze} | SHOT ${s.player.upgrades.multishot}/${engine.balance.maxMultishot} | DRONE ${s.player.upgrades.drones}`;
     uiEndingReward.textContent = rewardText;
   }
 
