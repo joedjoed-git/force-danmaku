@@ -1025,7 +1025,14 @@ Object.values(overlayMap).forEach((overlay) => {
   overlay.addEventListener(
     'pointerover',
     (e) => {
-      const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('button, input');
+      const el = e.target as HTMLElement | null;
+      let target = el?.closest<HTMLElement>('button, input') ?? null;
+      if (!target) {
+        const optRow = el?.closest<HTMLElement>('.fe-opt-row');
+        if (optRow) {
+          target = optRow.querySelector<HTMLElement>('input, button');
+        }
+      }
       if (target && overlay.contains(target)) {
         setUIFocus(target, true);
       }
@@ -1038,22 +1045,44 @@ function moveUIFocus(overlay: HTMLElement, dir: 'up' | 'down' | 'left' | 'right'
   const items = getFocusableItems(overlay);
   if (items.length === 0) return;
   if (!focusedEl || !items.includes(focusedEl)) {
-    setUIFocus(items[0]);
+    setUIFocus(items[0], true);
     return;
   }
 
-  // Volume slider adjustment on Left/Right
+  // Slider adjustment on Left/Right (respects input min/max!)
   if (focusedEl instanceof HTMLInputElement && focusedEl.type === 'range') {
     if (dir === 'left' || dir === 'right') {
+      const minV = Number(focusedEl.min) || 0;
+      const maxV = Number(focusedEl.max) || 100;
       const step = dir === 'right' ? 5 : -5;
-      const nextVal = Math.max(0, Math.min(100, (Number(focusedEl.value) || 0) + step));
+      const nextVal = Math.max(minV, Math.min(maxV, (Number(focusedEl.value) || 0) + step));
       focusedEl.value = String(nextVal);
       focusedEl.dispatchEvent(new Event('input', { bubbles: true }));
       return;
     }
   }
 
+  // Checkbox ON/OFF toggle on Left/Right as well as Space / Facebutton Down!
+  if (focusedEl instanceof HTMLInputElement && focusedEl.type === 'checkbox') {
+    if (dir === 'left' || dir === 'right') {
+      focusedEl.checked = !focusedEl.checked;
+      focusedEl.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
+  }
+
   const curIdx = items.indexOf(focusedEl);
+
+  // Linear 1-column menus (Options, Title, Pause): Up/Down steps cleanly through EVERY row without skipping!
+  if (
+    (overlay === uiOptions || overlay === uiTitle || overlay === uiPause) &&
+    (dir === 'up' || dir === 'down')
+  ) {
+    const nextIdx =
+      dir === 'down' ? (curIdx + 1) % items.length : (curIdx - 1 + items.length) % items.length;
+    setUIFocus(items[nextIdx], true);
+    return;
+  }
   const curRect = focusedEl.getBoundingClientRect();
   const cx = curRect.left + curRect.width * 0.5;
   const cy = curRect.top + curRect.height * 0.5;

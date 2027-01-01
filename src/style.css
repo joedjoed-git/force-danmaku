@@ -2065,6 +2065,12 @@ body {
   border: 1px solid #2b1a12;
 }
 
+.fe-opt-row.ui-focused-row {
+  background: #f8eed7 !important;
+  border-color: #b83224 !important;
+  box-shadow: 0 0 0 2px rgba(217, 154, 38, 0.7) !important;
+}
+
 .fe-result-actions {
   width: 100%;
   display: grid;
