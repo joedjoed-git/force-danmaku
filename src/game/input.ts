@@ -1,6 +1,30 @@
 import { GAME_HEIGHT, GAME_WIDTH } from './constants';
 import { InputState } from './types';
 
+const STICK_MOVE_DEADZONE = 0.18;
+const STICK_AIM_DEADZONE = 0.22;
+const STICK_NAV_THRESHOLD = 0.55;
+const TRIGGER_THRESHOLD = 0.35;
+
+// Repeat timing for holding WASD / D-pad / Left Stick in menus
+const NAV_INITIAL_DELAY = 0.32;
+const NAV_REPEAT_INTERVAL = 0.13;
+
+type NavDir = 'up' | 'down' | 'left' | 'right';
+
+function applyRadialDeadzone(x: number, y: number, deadzone: number): { x: number; y: number; mag: number } {
+  const rawMag = Math.hypot(x, y);
+  if (rawMag <= deadzone) {
+    return { x: 0, y: 0, mag: 0 };
+  }
+  const scaledMag = Math.min(1, (rawMag - deadzone) / (1 - deadzone));
+  return {
+    x: (x / rawMag) * scaledMag,
+    y: (y / rawMag) * scaledMag,
+    mag: scaledMag,
+  };
+}
+
 export class InputManager {
   private canvas: HTMLCanvasElement;
   private held = new Set<string>();
@@ -11,6 +35,21 @@ export class InputManager {
   private mouseMiddleJustPressed = false;
   private mouseX = GAME_WIDTH * 0.65;
   private mouseY = GAME_HEIGHT * 0.5;
+  private mouseMoved = false;
+
+  // Gamepad state (edge detection & right-stick aim persistence)
+  private gamepadAimMode = false;
+  private gamepadAimAngle = 0;
+  private prevGpBomb = false;
+  private prevGpPause = false;
+  private prevGpSelect = false;
+  private prevGpBack = false;
+  private prevGpForce = false;
+
+  // Menu navigation repeat timers (unified across WASD, Arrows, D-pad, Left Stick)
+  private navHeldDir: NavDir | null = null;
+  private navHoldTimer = 0;
+  private navRepeatTimer = 0;
 
   // Touch state for mobile play
   private isTouchMode = false;
@@ -136,6 +175,10 @@ export class InputManager {
 
   private updateMouseCoords(e: MouseEvent): void {
     const pos = this.toCanvasCoords(e.clientX, e.clientY);
+    if (Math.hypot(pos.x - this.mouseX, pos.y - this.mouseY) > 1.5) {
+      this.mouseMoved = true;
+      this.gamepadAimMode = false;
+    }
     this.mouseX = pos.x;
     this.mouseY = pos.y;
   }
@@ -201,39 +244,224 @@ export class InputManager {
     this.mouseRightJustPressed = false;
     this.mouseMiddleJustPressed = false;
     this.activeMoveTouchId = null;
+    this.navHeldDir = null;
+    this.navHoldTimer = 0;
+    this.navRepeatTimer = 0;
   };
 
-  public poll(): InputState {
+  private getActiveGamepad(): Gamepad | null {
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) return null;
+    const pads = navigator.getGamepads();
+    for (let i = 0; i < pads.length; i++) {
+      const gp = pads[i];
+      if (gp && gp.connected) return gp;
+    }
+    return null;
+  }
+
+  public poll(dt = 1 / 60): InputState {
     const h = (codes: string[]) => codes.some((c) => this.held.has(c));
     const jp = (codes: string[]) => codes.some((c) => this.justPressed.has(c));
+
+    // 1) Keyboard movement (WASD primary + Arrow keys secondary)
+    const kbUp = h(['KeyW', 'ArrowUp']);
+    const kbDown = h(['KeyS', 'ArrowDown']);
+    const kbLeft = h(['KeyA', 'ArrowLeft']);
+    const kbRight = h(['KeyD', 'ArrowRight']);
+
+    let kbMoveX = (kbRight ? 1 : 0) - (kbLeft ? 1 : 0);
+    let kbMoveY = (kbDown ? 1 : 0) - (kbUp ? 1 : 0);
+    if (kbMoveX !== 0 && kbMoveY !== 0) {
+      const inv = 1 / Math.SQRT2;
+      kbMoveX *= inv;
+      kbMoveY *= inv;
+    }
+
+    // 2) Gamepad polling (Standard Gamepad layout)
+    const gp = this.getActiveGamepad();
+    let gpConnected = false;
+    let gpMoveX = 0;
+    let gpMoveY = 0;
+    let gpDpadUp = false;
+    let gpDpadDown = false;
+    let gpDpadLeft = false;
+    let gpDpadRight = false;
+    let gpStickUp = false;
+    let gpStickDown = false;
+    let gpStickLeft = false;
+    let gpStickRight = false;
+
+    let gpBombJustPressed = false;
+    let gpPauseJustPressed = false;
+    let gpSelectJustPressed = false;
+    let gpBackJustPressed = false;
+    let gpForceJustPressed = false;
+
+    if (gp) {
+      gpConnected = true;
+
+      // Left Thumbstick (axes 0, 1) -> Movement + UI Focus
+      const ls = applyRadialDeadzone(gp.axes[0] ?? 0, gp.axes[1] ?? 0, STICK_MOVE_DEADZONE);
+      gpMoveX = ls.x;
+      gpMoveY = ls.y;
+      if (ls.mag >= STICK_NAV_THRESHOLD) {
+        if (Math.abs(ls.x) >= Math.abs(ls.y)) {
+          if (ls.x < 0) gpStickLeft = true;
+          else gpStickRight = true;
+        } else {
+          if (ls.y < 0) gpStickUp = true;
+          else gpStickDown = true;
+        }
+      }
+
+      // Right Thumbstick (axes 2, 3) -> Aim Direction
+      const rs = applyRadialDeadzone(gp.axes[2] ?? 0, gp.axes[3] ?? 0, STICK_AIM_DEADZONE);
+      if (rs.mag > 0) {
+        this.gamepadAimMode = true;
+        this.gamepadAimAngle = Math.atan2(rs.y, rs.x);
+      }
+
+      // D-pad (buttons 12..15) -> UI Focus (also works for movement if desired? Keep D-pad for UI Focus!)
+      gpDpadUp = Boolean(gp.buttons[12]?.pressed);
+      gpDpadDown = Boolean(gp.buttons[13]?.pressed);
+      gpDpadLeft = Boolean(gp.buttons[14]?.pressed);
+      gpDpadRight = Boolean(gp.buttons[15]?.pressed);
+
+      // Right Trigger (button 7) -> Bomb
+      const rt = gp.buttons[7];
+      const gpBombNow = Boolean(rt && (rt.pressed || rt.value > TRIGGER_THRESHOLD));
+      gpBombJustPressed = gpBombNow && !this.prevGpBomb;
+      this.prevGpBomb = gpBombNow;
+
+      // Menu / Start Button (button 9) -> Pause / Menu
+      const gpPauseNow = Boolean(gp.buttons[9]?.pressed);
+      gpPauseJustPressed = gpPauseNow && !this.prevGpPause;
+      this.prevGpPause = gpPauseNow;
+
+      // Facebutton Down (button 0: Xbox A / PS Cross) -> Select / Confirm
+      const gpSelectNow = Boolean(gp.buttons[0]?.pressed);
+      gpSelectJustPressed = gpSelectNow && !this.prevGpSelect;
+      this.prevGpSelect = gpSelectNow;
+
+      // Facebutton Right (button 1: Xbox B / PS Circle) -> Back / Cancel
+      const gpBackNow = Boolean(gp.buttons[1]?.pressed);
+      gpBackJustPressed = gpBackNow && !this.prevGpBack;
+      this.prevGpBack = gpBackNow;
+
+      // Left Bumper / Right Bumper (button 4 or 5) -> Optional Shield Launch/Recall
+      const gpForceNow = Boolean(gp.buttons[4]?.pressed || gp.buttons[5]?.pressed);
+      gpForceJustPressed = gpForceNow && !this.prevGpForce;
+      this.prevGpForce = gpForceNow;
+    } else {
+      this.prevGpBomb = false;
+      this.prevGpPause = false;
+      this.prevGpSelect = false;
+      this.prevGpBack = false;
+      this.prevGpForce = false;
+    }
+
+    // Combine Keyboard + Left Thumbstick analog movement
+    let moveX = kbMoveX + gpMoveX;
+    let moveY = kbMoveY + gpMoveY;
+    const moveMag = Math.hypot(moveX, moveY);
+    if (moveMag > 1) {
+      moveX /= moveMag;
+      moveY /= moveMag;
+    }
+
+    // 3) Unified UI Focus navigation (WASD / Arrows / D-pad / Left Thumbstick) with clean repeat
+    const navUpHeld = kbUp || gpDpadUp || gpStickUp;
+    const navDownHeld = kbDown || gpDpadDown || gpStickDown;
+    const navLeftHeld = kbLeft || gpDpadLeft || gpStickLeft;
+    const navRightHeld = kbRight || gpDpadRight || gpStickRight;
+
+    let activeNavDir: NavDir | null = null;
+    if (navUpHeld && !navDownHeld) activeNavDir = 'up';
+    else if (navDownHeld && !navUpHeld) activeNavDir = 'down';
+    else if (navLeftHeld && !navRightHeld) activeNavDir = 'left';
+    else if (navRightHeld && !navLeftHeld) activeNavDir = 'right';
+
+    let uiNavUp = false;
+    let uiNavDown = false;
+    let uiNavLeft = false;
+    let uiNavRight = false;
+
+    if (activeNavDir === null) {
+      this.navHeldDir = null;
+      this.navHoldTimer = 0;
+      this.navRepeatTimer = 0;
+    } else if (activeNavDir !== this.navHeldDir) {
+      this.navHeldDir = activeNavDir;
+      this.navHoldTimer = 0;
+      this.navRepeatTimer = 0;
+      if (activeNavDir === 'up') uiNavUp = true;
+      else if (activeNavDir === 'down') uiNavDown = true;
+      else if (activeNavDir === 'left') uiNavLeft = true;
+      else if (activeNavDir === 'right') uiNavRight = true;
+    } else {
+      this.navHoldTimer += dt;
+      if (this.navHoldTimer >= NAV_INITIAL_DELAY) {
+        this.navRepeatTimer += dt;
+        if (this.navRepeatTimer >= NAV_REPEAT_INTERVAL) {
+          this.navRepeatTimer -= NAV_REPEAT_INTERVAL;
+          if (activeNavDir === 'up') uiNavUp = true;
+          else if (activeNavDir === 'down') uiNavDown = true;
+          else if (activeNavDir === 'left') uiNavLeft = true;
+          else if (activeNavDir === 'right') uiNavRight = true;
+        }
+      }
+    }
 
     let digitJustPressed: number | null = null;
     if (jp(['Digit1', 'Numpad1'])) digitJustPressed = 1;
     else if (jp(['Digit2', 'Numpad2'])) digitJustPressed = 2;
     else if (jp(['Digit3', 'Numpad3'])) digitJustPressed = 3;
 
+    const uiSelectJustPressed = jp(['Space', 'Enter']) || gpSelectJustPressed;
+    const uiBackJustPressed = gpBackJustPressed;
+
     const state: InputState = {
-      up: h(['ArrowUp', 'KeyW']),
-      down: h(['ArrowDown', 'KeyS']),
-      left: h(['ArrowLeft', 'KeyA']),
-      right: h(['ArrowRight', 'KeyD']),
+      up: kbUp || gpMoveY < -0.35,
+      down: kbDown || gpMoveY > 0.35,
+      left: kbLeft || gpMoveX < -0.35,
+      right: kbRight || gpMoveX > 0.35,
+      moveX,
+      moveY,
       mouseX: this.mouseX,
       mouseY: this.mouseY,
+      mouseMoved: this.mouseMoved,
       mouseLeftJustPressed: this.mouseLeftJustPressed,
+      gamepadConnected: gpConnected,
+      gamepadAimMode: this.gamepadAimMode,
+      gamepadAimAngle: this.gamepadAimAngle,
+      uiNavUp,
+      uiNavDown,
+      uiNavLeft,
+      uiNavRight,
+      uiSelectJustPressed,
+      uiBackJustPressed,
       isTouchMode: this.isTouchMode,
       touchMoveDx: this.touchMoveDx,
       touchMoveDy: this.touchMoveDy,
       digitJustPressed,
       forceJustPressed:
-        jp(['KeyE', 'KeyQ', 'KeyX', 'KeyK']) || this.mouseMiddleJustPressed || this.touchForceJustPressed,
-      bombJustPressed: jp(['KeyV', 'KeyB']) || this.mouseRightJustPressed || this.touchBombJustPressed,
-      pauseJustPressed: jp(['KeyP', 'Escape']),
+        jp(['KeyE', 'KeyQ', 'KeyX', 'KeyK']) ||
+        this.mouseMiddleJustPressed ||
+        this.touchForceJustPressed ||
+        gpForceJustPressed,
+      bombJustPressed:
+        jp(['KeyV', 'KeyB']) ||
+        this.mouseRightJustPressed ||
+        this.touchBombJustPressed ||
+        gpBombJustPressed,
+      pauseJustPressed: jp(['Escape', 'KeyP']) || gpPauseJustPressed,
       restartJustPressed: jp(['KeyR']),
       muteJustPressed: jp(['KeyM']),
-      confirmJustPressed: jp(['Enter', 'Space', 'KeyZ']) || this.mouseLeftJustPressed,
+      confirmJustPressed: uiSelectJustPressed || this.mouseLeftJustPressed,
     };
 
     this.justPressed.clear();
+    this.mouseMoved = false;
     this.mouseLeftJustPressed = false;
     this.mouseRightJustPressed = false;
     this.mouseMiddleJustPressed = false;

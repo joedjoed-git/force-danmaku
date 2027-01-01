@@ -3,7 +3,7 @@ import { BalanceModal } from './editor/balanceModal';
 import { LevelEditor } from './editor/levelEditor';
 import { PatternEditor } from './editor/patternEditor';
 import { getStageHpMultiplier } from './game/stage';
-import { WitchId } from './game/types';
+import { InputState, WitchId } from './game/types';
 import { FIXED_DT } from './game/constants';
 import { GameEngine } from './game/engine';
 import { InputManager } from './game/input';
@@ -258,6 +258,187 @@ document.getElementById('btn-ending-title')?.addEventListener('click', () => {
 const btnForce = document.getElementById('btn-force');
 const btnBomb = document.getElementById('btn-bomb');
 const mobileControls = document.getElementById('mobile-controls');
+const gamepadBadge = document.getElementById('gamepad-status-badge');
+
+// Unified UI Focus & Select controller (WASD / D-pad / Left Thumbstick + Space / Facebutton Down)
+const overlayMap: Record<string, HTMLElement> = {
+  title: uiTitle,
+  stages: uiStages,
+  witch: uiWitch,
+  pause: uiPause,
+  options: uiOptions,
+  gameover: uiGameOver,
+  ending: uiEnding,
+};
+
+let currentOverlayKey: string | null = null;
+let focusedEl: HTMLElement | null = null;
+
+function getActiveOverlayKey(): string | null {
+  const mode = engine.state.mode;
+  if (activeSubScreen === 'options') return 'options';
+  if (mode === 'title') {
+    if (activeSubScreen === 'stages') return 'stages';
+    if (activeSubScreen === 'witch') return 'witch';
+    return 'title';
+  }
+  if (mode === 'paused') return 'pause';
+  if (mode === 'gameover') return 'gameover';
+  if (mode === 'clear') return 'ending';
+  return null;
+}
+
+function getFocusableItems(overlay: HTMLElement): HTMLElement[] {
+  return Array.from(
+    overlay.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])'),
+  ).filter((el) => el.offsetParent !== null);
+}
+
+function setUIFocus(el: HTMLElement | null): void {
+  if (focusedEl && focusedEl !== el) {
+    focusedEl.classList.remove('ui-focused');
+    focusedEl.closest('.fe-opt-row')?.classList.remove('ui-focused-row');
+  }
+  focusedEl = el;
+  if (focusedEl) {
+    focusedEl.classList.add('ui-focused');
+    focusedEl.closest('.fe-opt-row')?.classList.add('ui-focused-row');
+    focusedEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+}
+
+// Keep mouse hover in sync with keyboard/gamepad UI focus
+Object.values(overlayMap).forEach((overlay) => {
+  overlay.addEventListener(
+    'pointerover',
+    (e) => {
+      const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('button, input');
+      if (target && overlay.contains(target)) {
+        setUIFocus(target);
+      }
+    },
+    true,
+  );
+});
+
+function moveUIFocus(overlay: HTMLElement, dir: 'up' | 'down' | 'left' | 'right'): void {
+  const items = getFocusableItems(overlay);
+  if (items.length === 0) return;
+  if (!focusedEl || !items.includes(focusedEl)) {
+    setUIFocus(items[0]);
+    return;
+  }
+
+  // Volume slider adjustment on Left/Right
+  if (focusedEl instanceof HTMLInputElement && focusedEl.type === 'range') {
+    if (dir === 'left' || dir === 'right') {
+      const step = dir === 'right' ? 5 : -5;
+      const nextVal = Math.max(0, Math.min(100, (Number(focusedEl.value) || 0) + step));
+      focusedEl.value = String(nextVal);
+      focusedEl.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+  }
+
+  const curIdx = items.indexOf(focusedEl);
+  const curRect = focusedEl.getBoundingClientRect();
+  const cx = curRect.left + curRect.width * 0.5;
+  const cy = curRect.top + curRect.height * 0.5;
+
+  // Spatial 2D search in the requested direction
+  let best: HTMLElement | null = null;
+  let bestScore = Infinity;
+
+  for (const cand of items) {
+    if (cand === focusedEl) continue;
+    const r = cand.getBoundingClientRect();
+    const dx = r.left + r.width * 0.5 - cx;
+    const dy = r.top + r.height * 0.5 - cy;
+
+    let primary = 0;
+    let secondary = 0;
+    if (dir === 'up') {
+      if (dy >= -6) continue;
+      primary = -dy;
+      secondary = Math.abs(dx);
+    } else if (dir === 'down') {
+      if (dy <= 6) continue;
+      primary = dy;
+      secondary = Math.abs(dx);
+    } else if (dir === 'left') {
+      if (dx >= -6) continue;
+      primary = -dx;
+      secondary = Math.abs(dy);
+    } else {
+      if (dx <= 6) continue;
+      primary = dx;
+      secondary = Math.abs(dy);
+    }
+
+    const score = primary + secondary * 2.4;
+    if (score < bestScore) {
+      bestScore = score;
+      best = cand;
+    }
+  }
+
+  if (best) {
+    setUIFocus(best);
+  } else {
+    // Wrap-around fallback for clean cycling
+    if (dir === 'down' || dir === 'right') {
+      setUIFocus(items[(curIdx + 1) % items.length]);
+    } else {
+      setUIFocus(items[(curIdx - 1 + items.length) % items.length]);
+    }
+  }
+}
+
+function activateFocusedUI(): void {
+  if (!focusedEl) return;
+  if (focusedEl instanceof HTMLInputElement && focusedEl.type === 'checkbox') {
+    focusedEl.checked = !focusedEl.checked;
+    focusedEl.dispatchEvent(new Event('change', { bubbles: true }));
+  } else if (focusedEl instanceof HTMLButtonElement) {
+    focusedEl.click();
+    focusedEl.blur();
+  }
+}
+
+function handleOverlayNavigation(polled: InputState): void {
+  const key = getActiveOverlayKey();
+  if (key !== currentOverlayKey) {
+    currentOverlayKey = key;
+    if (key) {
+      const items = getFocusableItems(overlayMap[key]);
+      setUIFocus(items[0] ?? null);
+    } else {
+      setUIFocus(null);
+    }
+  }
+
+  if (!key) return;
+  const overlay = overlayMap[key];
+  if (focusedEl && !overlay.contains(focusedEl)) {
+    const items = getFocusableItems(overlay);
+    setUIFocus(items[0] ?? null);
+  }
+
+  if (polled.uiNavUp) moveUIFocus(overlay, 'up');
+  else if (polled.uiNavDown) moveUIFocus(overlay, 'down');
+  else if (polled.uiNavLeft) moveUIFocus(overlay, 'left');
+  else if (polled.uiNavRight) moveUIFocus(overlay, 'right');
+
+  if (polled.uiSelectJustPressed) {
+    activateFocusedUI();
+  } else if (polled.uiBackJustPressed) {
+    if (activeSubScreen !== 'none') {
+      activeSubScreen = 'none';
+    } else if (engine.state.mode === 'paused') {
+      engine.state.mode = 'playing';
+    }
+  }
+}
 
 function syncFrontEndUI(): void {
   const s = engine.state;
@@ -318,10 +499,18 @@ function frame(now: number): void {
   if (!editorOpen) {
     accumulator += delta;
     while (accumulator >= FIXED_DT) {
-      const polled = input.poll();
+      const polled = input.poll(FIXED_DT);
+      if (gamepadBadge) {
+        gamepadBadge.classList.toggle('connected', polled.gamepadConnected);
+        gamepadBadge.textContent = polled.gamepadConnected ? '🎮 GAMEPAD ON' : '🎮 GAMEPAD';
+      }
       if (polled.pauseJustPressed && activeSubScreen !== 'none') {
         activeSubScreen = 'none';
         polled.pauseJustPressed = false;
+      }
+      const overlayKey = getActiveOverlayKey();
+      if (overlayKey) {
+        handleOverlayNavigation(polled);
       }
       engine.update(FIXED_DT, polled);
       accumulator -= FIXED_DT;
@@ -329,6 +518,17 @@ function frame(now: number): void {
 
     renderer.render(engine.state);
     syncFrontEndUI();
+    // Ensure focus initializes immediately after a mode/subscreen change
+    const nextKey = getActiveOverlayKey();
+    if (nextKey !== currentOverlayKey) {
+      currentOverlayKey = nextKey;
+      if (nextKey) {
+        const items = getFocusableItems(overlayMap[nextKey]);
+        setUIFocus(items[0] ?? null);
+      } else {
+        setUIFocus(null);
+      }
+    }
   }
 
   requestAnimationFrame(frame);

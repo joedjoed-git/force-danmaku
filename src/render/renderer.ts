@@ -1354,7 +1354,7 @@ export class GameRenderer {
     ctx.fillStyle = '#cbd5e1';
     const keyHint = state.upgradeOptions.map((o) => o.keyLabel).join(' / ');
     ctx.fillText(
-      `다음 스테이지로 진출하기 전에 강화할 능력을 선택하세요 (클릭 또는 ${keyHint} 키)`,
+      `다음 스테이지로 진출하기 전에 강화할 능력을 선택하세요 (WASD·D-pad 이동 / Space·A·클릭 선택 / ${keyHint} 키)`,
       GAME_WIDTH / 2,
       188,
     );
@@ -1402,7 +1402,7 @@ export class GameRenderer {
       // Select button hint
       ctx.font = '700 13px ui-monospace, SFMono-Regular, Consolas, monospace';
       ctx.fillStyle = isHover ? '#ffffff' : '#94a3b8';
-      ctx.fillText(isHover ? '▶ CLICK TO SELECT ◀' : 'CLICK OR PRESS KEY', r.x + r.w / 2, r.y + r.h - 22);
+      ctx.fillText(isHover ? '▶ SPACE / A / CLICK ◀' : 'WASD·D-PAD / CLICK', r.x + r.w / 2, r.y + r.h - 22);
       ctx.restore();
     }
 

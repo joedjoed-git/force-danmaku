@@ -395,27 +395,14 @@ export class GameEngine {
 
     const speed = PLAYER_CONFIG.normalSpeed;
 
-    let dx = 0;
-    let dy = 0;
-    if (input.left) dx -= 1;
-    if (input.right) dx += 1;
-    if (input.up) dy -= 1;
-    if (input.down) dy += 1;
-
-    if (dx !== 0 && dy !== 0) {
-      const inv = 1 / Math.SQRT2;
-      dx *= inv;
-      dy *= inv;
-    }
-
-    p.vx = dx * speed;
-    p.vy = dy * speed;
+    p.vx = input.moveX * speed;
+    p.vy = input.moveY * speed;
     const nextX = p.x + p.vx * dt + input.touchMoveDx * 1.08;
     const nextY = p.y + p.vy * dt + input.touchMoveDy * 1.08;
     p.x = Math.max(PLAYER_CONFIG.marginX, Math.min(GAME_WIDTH - PLAYER_CONFIG.marginX, nextX));
     p.y = Math.max(PLAYER_CONFIG.marginY, Math.min(GAME_HEIGHT - PLAYER_CONFIG.marginY, nextY));
 
-    // Aiming: Auto-target nearest enemy on mobile/touch, mouse cursor on desktop
+    // Aiming: Auto-target on mobile touch, Right Thumbstick on gamepad, or Mouse cursor on desktop
     if (input.isTouchMode) {
       let nearest: Enemy | null = null;
       let bestDistSq = Infinity;
@@ -442,6 +429,12 @@ export class GameEngine {
         p.aimX = Math.min(GAME_WIDTH - 40, p.x + 260);
         p.aimY = p.y;
       }
+    } else if (input.gamepadAimMode) {
+      p.autoTargetActive = false;
+      p.aimAngle = input.gamepadAimAngle;
+      const reticleDist = 210;
+      p.aimX = Math.max(20, Math.min(GAME_WIDTH - 20, p.x + Math.cos(p.aimAngle) * reticleDist));
+      p.aimY = Math.max(20, Math.min(GAME_HEIGHT - 20, p.y + Math.sin(p.aimAngle) * reticleDist));
     } else {
       p.autoTargetActive = false;
       p.aimX = input.mouseX;
@@ -777,15 +770,24 @@ export class GameEngine {
     });
 
     s.upgradeOptions = options;
-    s.hoveredUpgradeIndex = -1;
+    s.hoveredUpgradeIndex = 0;
     s.mode = 'upgrade';
   }
 
   private updateUpgradeSelection(input: InputState): void {
     const s = this.state;
-    const rects = getUpgradeCardRects(s.upgradeOptions.length);
+    const count = s.upgradeOptions.length;
+    if (count === 0) return;
 
-    let hovered = -1;
+    const rects = getUpgradeCardRects(count);
+
+    // Ensure a valid focused index for WASD / D-pad / Left Stick
+    if (s.hoveredUpgradeIndex < 0 || s.hoveredUpgradeIndex >= count) {
+      s.hoveredUpgradeIndex = 0;
+    }
+
+    // Mouse hover updates focus only when mouse actually moves over a card
+    let mouseOverIndex = -1;
     for (let i = 0; i < rects.length; i++) {
       const r = rects[i];
       if (
@@ -794,16 +796,26 @@ export class GameEngine {
         input.mouseY >= r.y &&
         input.mouseY <= r.y + r.h
       ) {
-        hovered = i;
+        mouseOverIndex = i;
         break;
       }
     }
-    s.hoveredUpgradeIndex = hovered;
+    if (input.mouseMoved && mouseOverIndex >= 0) {
+      s.hoveredUpgradeIndex = mouseOverIndex;
+    }
 
+    // WASD / D-pad / Left Thumbstick focus cycling
+    if (input.uiNavLeft || input.uiNavUp) {
+      s.hoveredUpgradeIndex = (s.hoveredUpgradeIndex - 1 + count) % count;
+    } else if (input.uiNavRight || input.uiNavDown) {
+      s.hoveredUpgradeIndex = (s.hoveredUpgradeIndex + 1) % count;
+    }
+
+    // Number keys 1/2/3 still work directly
     if (
       input.digitJustPressed !== null &&
       input.digitJustPressed >= 1 &&
-      input.digitJustPressed <= s.upgradeOptions.length
+      input.digitJustPressed <= count
     ) {
       const opt = s.upgradeOptions[input.digitJustPressed - 1];
       if (opt) {
@@ -812,8 +824,18 @@ export class GameEngine {
       return;
     }
 
-    if (input.mouseLeftJustPressed && hovered >= 0) {
-      const opt = s.upgradeOptions[hovered];
+    // Space bar / Facebutton Down selects the focused card
+    if (input.uiSelectJustPressed) {
+      const opt = s.upgradeOptions[s.hoveredUpgradeIndex];
+      if (opt) {
+        this.applyUpgradeAndNextStage(opt.id);
+      }
+      return;
+    }
+
+    // Mouse click selects the clicked card
+    if (input.mouseLeftJustPressed && mouseOverIndex >= 0) {
+      const opt = s.upgradeOptions[mouseOverIndex];
       if (opt) {
         this.applyUpgradeAndNextStage(opt.id);
       }

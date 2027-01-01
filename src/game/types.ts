@@ -51,9 +51,24 @@ export interface InputState {
   down: boolean;
   left: boolean;
   right: boolean;
+  // Smooth analog movement vector (-1..1), combining WASD/Arrows + Left Thumbstick
+  moveX: number;
+  moveY: number;
   mouseX: number;
   mouseY: number;
+  mouseMoved: boolean;
   mouseLeftJustPressed: boolean;
+  // Gamepad Right Thumbstick aiming
+  gamepadConnected: boolean;
+  gamepadAimMode: boolean;
+  gamepadAimAngle: number;
+  // Unified UI Navigation (WASD / Arrows / D-pad / Left Thumbstick) & Select (Space / Facebutton Down)
+  uiNavUp: boolean;
+  uiNavDown: boolean;
+  uiNavLeft: boolean;
+  uiNavRight: boolean;
+  uiSelectJustPressed: boolean;
+  uiBackJustPressed: boolean;
   isTouchMode: boolean;
   touchMoveDx: number;
   touchMoveDy: number;
