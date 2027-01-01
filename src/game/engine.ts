@@ -982,7 +982,7 @@ export class GameEngine {
     const s = this.state;
     const p = s.player;
     const remaining = [];
-    const maxLife = 11.0; // Roams inside the playfield for 11s, blinks before vanishing!
+    const maxLife = 14.0; // Roams inside the playfield for 14s, blinks before vanishing!
     const minX = PLAYFIELD_LEFT + 28;
     const maxX = GAME_WIDTH - 28;
     const minY = 36;
@@ -1051,17 +1051,17 @@ export class GameEngine {
               '#fbbf24',
             );
           } else if (item.kind === 'gem' || p.upgrades.multishot >= this.balance.maxMultishot) {
-            // GEM gives +10% Chrono Slot charge + Gold Coins (30% rate) + Score!
-            this.addSlotGauge(10);
+            // GEM gives +14% Chrono Slot charge + Gold Coins (30% rate) + Score!
+            this.addSlotGauge(14);
             const greedMult = 1 + (this.meta.accountUpgrades.coinGreed ?? 0) * 0.2;
             this.grantRunCoins(12);
             const displayCoins = Math.max(1, Math.round(12 * 0.3 * greedMult));
             const bonus = this.balance.gemBonusScore;
             s.score += bonus;
             this.spawnBurst(item.x, item.y, '#fbbf24', 18, 220);
-            this.addFloatingText(p.x, p.y - 34, `GEM +${displayCoins}🪙 · SLOT +10%!`, '#fde047');
+            this.addFloatingText(p.x, p.y - 34, `GEM +${displayCoins}🪙 · SLOT +14%!`, '#fde047');
           } else {
-            this.addSlotGauge(5);
+            this.addSlotGauge(8);
             p.upgrades.multishot += 1;
             this.spawnBurst(item.x, item.y, '#38bdf8', 14, 180);
             this.addFloatingText(
@@ -1820,7 +1820,7 @@ export class GameEngine {
     }
     e.hp -= amount;
     e.hitFlash = 0.06;
-    this.addSlotGauge(Math.min(1.25, amount * 0.04));
+    this.addSlotGauge(Math.min(1.8, amount * 0.06));
 
     if (e.hp <= 0) {
       // Boss phase transition -> enter invulnerable Transformation Sequence!
@@ -1854,13 +1854,13 @@ export class GameEngine {
       this.addSlotGauge(killSlotGain);
       this.grantRunCoins(e.role === 'normal' ? 3 : e.role === 'elite' ? 15 : 80);
 
-      // Shield is Chrono Slot (AEGIS) ONLY! Elites drop +SHOT at 11% rate, otherwise GEM (89%)!
-      // Spawned pickups bounce & roam inside the playfield for 11s so players actively chase them!
+      // Shield is Chrono Slot (AEGIS) ONLY! Elites drop +SHOT at 22% rate, otherwise GEM (78%)!
+      // Spawned pickups bounce & roam inside the playfield for 14s so players actively chase them!
       if (e.role === 'elite' && this.balance.eliteDropsShotItem) {
         const isMax = s.player.upgrades.multishot >= this.balance.maxMultishot;
         const dropShot = !isMax && Math.random() * 100 < this.balance.shotDropChance;
         const ang = Math.random() * Math.PI * 2;
-        const roamSpd = 85 + Math.random() * 45;
+        const roamSpd = 65 + Math.random() * 35;
         s.pickups.push({
           x: Math.max(PLAYFIELD_LEFT + 32, Math.min(GAME_WIDTH - 32, e.x)),
           y: Math.max(40, Math.min(GAME_HEIGHT - 40, e.y)),
@@ -1869,9 +1869,9 @@ export class GameEngine {
           kind: dropShot ? 'shot' : 'gem',
           age: 0,
         });
-      } else if (e.role === 'normal' && Math.random() < 0.12) {
+      } else if (e.role === 'normal' && Math.random() < 0.14) {
         const ang = Math.random() * Math.PI * 2;
-        const roamSpd = 75 + Math.random() * 45;
+        const roamSpd = 60 + Math.random() * 35;
         s.pickups.push({
           x: Math.max(PLAYFIELD_LEFT + 32, Math.min(GAME_WIDTH - 32, e.x)),
           y: Math.max(40, Math.min(GAME_HEIGHT - 40, e.y)),

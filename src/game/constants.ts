@@ -37,7 +37,7 @@ export const PLAYER_CONFIG = {
   visualRadius: 18,
   fireInterval: 0.068, // Rapid arcade fire
   maxMultishot: 20, // Maximum player projectile count (raised to 20)
-  invulnDuration: 2.4,
+  invulnDuration: 2.8,
   startingLives: 2,
   marginX: 28,
   marginY: 28,
