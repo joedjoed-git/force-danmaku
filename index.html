@@ -19,16 +19,36 @@
         <!-- Title Screen Overlay -->
         <div id="ui-title" class="fe-overlay">
           <div class="fe-card fe-title-card">
-            <div class="fe-badge">HORIZONTAL DANMAKU PROTOTYPE</div>
+            <div class="fe-badge">HORIZONTAL DANMAKU × CHRONO SLOT</div>
             <h1 class="fe-logo">FORCE // DANMAKU</h1>
-            <p class="fe-sub">R-Type 포스 &amp; 파동포 × 케이브 횡스크롤 탄막 슈팅</p>
+            <div id="ui-title-meta-bar" class="fe-meta-pill">ACCOUNT LV.1 · 🪙 0 COINS</div>
             <div class="fe-menu">
               <button id="btn-title-start" class="fe-btn fe-btn-primary" type="button">게임 시작</button>
+              <button id="btn-title-shop" class="fe-btn fe-btn-gold" type="button">🪙 상점 &amp; 마녀 성장</button>
               <button id="btn-title-stage" class="fe-btn" type="button">스테이지 선택</button>
               <button id="btn-title-level-editor" class="fe-btn" type="button">레벨 디자인 툴</button>
               <button id="btn-title-editor" class="fe-btn" type="button">몬스터 &amp; 패턴 에디터</button>
               <button id="btn-title-options" class="fe-btn" type="button">옵션</button>
             </div>
+          </div>
+        </div>
+
+        <!-- Account & Witch Meta Upgrade Shop Overlay -->
+        <div id="ui-shop" class="fe-overlay hidden">
+          <div class="fe-card fe-shop-card">
+            <div class="fe-shop-header">
+              <div>
+                <div id="ui-shop-account-lv" class="fe-badge">ACCOUNT LV.1 (0/120 EXP)</div>
+                <h2 class="fe-heading">상점 &amp; 마녀 성장</h2>
+              </div>
+              <div id="ui-shop-coins" class="fe-coin-wallet">🪙 0 COINS</div>
+            </div>
+            <div class="fe-shop-tabs">
+              <button id="btn-shop-tab-account" class="fe-tab-btn active" type="button">계정 영구 강화</button>
+              <button id="btn-shop-tab-witches" class="fe-tab-btn" type="button">마녀 해금 &amp; 성장</button>
+            </div>
+            <div id="fe-shop-grid" class="fe-shop-grid"></div>
+            <button id="btn-shop-back" class="fe-btn fe-btn-ghost" type="button">← 뒤로</button>
           </div>
         </div>
 
@@ -42,24 +62,13 @@
           </div>
         </div>
 
-        <!-- Witch Character Select Overlay (A / B Witch) -->
+        <!-- Witch Character Select Overlay (Dynamic 4 Witches) -->
         <div id="ui-witch" class="fe-overlay hidden">
           <div class="fe-card fe-witch-card">
             <div id="ui-witch-stage-badge" class="fe-badge">STAGE 1 SORTIE</div>
             <h2 class="fe-heading">마녀 선택</h2>
-            <p class="fe-sub">출격할 주인공 마녀를 선택하세요</p>
-            <div class="fe-witch-grid">
-              <button class="fe-witch-btn fe-witch-a" data-witch="witch_a" type="button">
-                <span class="fe-w-tag">TYPE A · SPREAD</span>
-                <span class="fe-w-name">A 마녀 (클라라)</span>
-                <span class="fe-w-desc">성장할수록 넓어지는 부채꼴 확산<br />최대 15발 동시 발사</span>
-              </button>
-              <button class="fe-witch-btn fe-witch-b" data-witch="witch_b" type="button">
-                <span class="fe-w-tag">TYPE B · LINEAR + TRACKING LASER</span>
-                <span class="fe-w-name">B 마녀 (벨라)</span>
-                <span class="fe-w-desc">직선 밀집(최대 10발) +<br />성장 시 보조 유도 레이저(최대 4줄기) 추가</span>
-              </button>
-            </div>
+            <p class="fe-sub">출격할 주인공 마녀를 선택하세요 (잠긴 마녀는 상점에서 코인으로 해금)</p>
+            <div id="fe-witch-grid" class="fe-witch-grid"></div>
             <button id="btn-witch-back" class="fe-btn fe-btn-ghost" type="button">← 뒤로</button>
           </div>
         </div>
@@ -115,8 +124,10 @@
           <div class="fe-card fe-gameover-card">
             <h2 class="fe-heading fe-danger-text">GAME OVER</h2>
             <p id="ui-gameover-stats" class="fe-sub">SCORE 0 · GRAZE 0</p>
+            <div id="ui-gameover-reward" class="fe-reward-banner">🪙 +0 COINS</div>
             <div class="fe-menu">
               <button id="btn-gameover-restart" class="fe-btn fe-btn-primary" type="button">재시작</button>
+              <button id="btn-gameover-shop" class="fe-btn fe-btn-gold" type="button">🪙 상점 &amp; 마녀 성장</button>
               <button id="btn-gameover-title" class="fe-btn" type="button">타이틀 화면으로 이동</button>
             </div>
           </div>
@@ -133,8 +144,10 @@
               갈라진 두 하늘 사이로 고요한 벨에포크의 새벽빛이 스며든다.
             </p>
             <p id="ui-ending-stats" class="fe-ending-stats">FINAL SCORE 0</p>
+            <div id="ui-ending-reward" class="fe-reward-banner">🪙 +0 COINS</div>
             <div class="fe-menu">
               <button id="btn-ending-replay" class="fe-btn fe-btn-primary" type="button">처음부터 다시하기</button>
+              <button id="btn-ending-shop" class="fe-btn fe-btn-gold" type="button">🪙 상점 &amp; 마녀 성장</button>
               <button id="btn-ending-title" class="fe-btn" type="button">타이틀 화면으로 이동</button>
             </div>
           </div>

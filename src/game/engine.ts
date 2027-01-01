@@ -1,6 +1,18 @@
 import { SoundEngine } from './audio';
 import { BalanceConfig, computeBossBulletCount, loadBalance } from './balanceData';
 import { COLORS, FORCE_CONFIG, GAME_HEIGHT, GAME_WIDTH, getUpgradeCardRects, PLAYER_CONFIG, PLAYFIELD_LEFT, PLAYFIELD_WIDTH } from './constants';
+import {
+  ACCOUNT_UPGRADE_DEFS,
+  AccountUpgradeId,
+  getAccountLevelInfo,
+  getWitchDamageMultiplier,
+  getWitchStartingShot,
+  getWitchUpgradeCost,
+  loadMetaProgress,
+  MetaProgress,
+  saveMetaProgress,
+  WITCH_META_DEFS,
+} from './metaData';
 import { loadMonsters, MonsterDef } from './monsterData';
 import {
   BulletTrack,
@@ -174,6 +186,8 @@ export function createInitialState(
     scrollX: 0,
     score: 0,
     highScore,
+    runCoins: 0,
+    runBanked: false,
     graze: 0,
     chain: 0,
     chainTimer: 0,
@@ -259,6 +273,8 @@ export class GameEngine {
   public patternBank: MonsterPatternBank;
   public balance: BalanceConfig;
   public settings: GameSettings;
+  public meta: MetaProgress;
+  public lastRunBankResult: { coinsEarned: number; leveledUp: boolean; newLevel: number } | null = null;
   private startStageNumber = 1;
 
   constructor() {
@@ -268,6 +284,7 @@ export class GameEngine {
     this.patternBank = loadPatternBank();
     this.balance = loadBalance();
     this.settings = this.loadSettings();
+    this.meta = loadMetaProgress();
     this.sound.muted = this.settings.muted;
     this.sound.volume = this.settings.volume / 100;
     this.state = createInitialState(0, this.settings.muted);
@@ -334,13 +351,29 @@ export class GameEngine {
   }
 
   public startNewGame(stageNumber = 1, witchId?: WitchId): void {
+    this.bankRunRewards();
     this.startStageNumber = Math.max(1, stageNumber);
     const chosenWitch = witchId ?? this.state.player.witchId;
     const hs = Math.max(this.state.highScore, this.state.score);
     this.state = createInitialState(hs, this.settings.muted, chosenWitch);
     this.state.stageNumber = this.startStageNumber;
     this.state.mode = 'playing';
-    this.addFloatingText(GAME_WIDTH * 0.5, GAME_HEIGHT * 0.36, `STAGE ${this.startStageNumber} START!`, '#38bdf8');
+    this.lastRunBankResult = null;
+
+    // Apply persistent Account Upgrades & Witch Level bonuses!
+    const witchLv = this.meta.witchLevels[chosenWitch] ?? 1;
+    this.state.player.lives = PLAYER_CONFIG.startingLives + (this.meta.accountUpgrades.maxLife ?? 0);
+    this.state.player.upgrades.multishot = Math.min(
+      this.balance.maxMultishot,
+      getWitchStartingShot(witchLv),
+    );
+
+    this.addFloatingText(
+      PLAYFIELD_LEFT + PLAYFIELD_WIDTH * 0.5,
+      GAME_HEIGHT * 0.36,
+      `STAGE ${this.startStageNumber} START!`,
+      '#38bdf8',
+    );
   }
 
   public restartCurrentStage(): void {
@@ -348,9 +381,81 @@ export class GameEngine {
   }
 
   public returnToTitle(): void {
+    this.bankRunRewards();
     const hs = Math.max(this.state.highScore, this.state.score);
     this.state = createInitialState(hs, this.settings.muted, this.state.player.witchId);
     this.state.mode = 'title';
+  }
+
+  public bankRunRewards(): { coinsEarned: number; leveledUp: boolean; newLevel: number } {
+    const s = this.state;
+    if (s.runBanked || s.runCoins <= 0) {
+      const info = getAccountLevelInfo(this.meta.totalExp);
+      return { coinsEarned: 0, leveledUp: false, newLevel: info.level };
+    }
+    s.runBanked = true;
+    const prevLv = getAccountLevelInfo(this.meta.totalExp).level;
+    const earned = Math.floor(s.runCoins);
+    this.meta.coins += earned;
+    this.meta.totalExp += earned;
+    saveMetaProgress(this.meta);
+    const nextLv = getAccountLevelInfo(this.meta.totalExp).level;
+    const result = { coinsEarned: earned, leveledUp: nextLv > prevLv, newLevel: nextLv };
+    this.lastRunBankResult = result;
+    return result;
+  }
+
+  public buyAccountUpgrade(id: AccountUpgradeId): boolean {
+    const def = ACCOUNT_UPGRADE_DEFS.find((d) => d.id === id);
+    if (!def) return false;
+    const curLv = this.meta.accountUpgrades[id] ?? 0;
+    if (curLv >= def.maxLevel) return false;
+    const cost = def.costs[curLv] ?? 99999;
+    if (this.meta.coins < cost) return false;
+    this.meta.coins -= cost;
+    this.meta.accountUpgrades[id] = curLv + 1;
+    saveMetaProgress(this.meta);
+    this.sound.upgradeSelect();
+    return true;
+  }
+
+  public unlockWitch(witchId: WitchId): boolean {
+    if (this.meta.unlockedWitches.includes(witchId)) return false;
+    const def = WITCH_META_DEFS.find((w) => w.id === witchId);
+    if (!def) return false;
+    if (this.meta.coins < def.unlockCost) return false;
+    this.meta.coins -= def.unlockCost;
+    this.meta.unlockedWitches.push(witchId);
+    saveMetaProgress(this.meta);
+    this.sound.victoryFanfare();
+    return true;
+  }
+
+  public upgradeWitch(witchId: WitchId): boolean {
+    if (!this.meta.unlockedWitches.includes(witchId)) return false;
+    const def = WITCH_META_DEFS.find((w) => w.id === witchId);
+    if (!def) return false;
+    const curLv = this.meta.witchLevels[witchId] ?? 1;
+    if (curLv >= def.maxLevel) return false;
+    const cost = getWitchUpgradeCost(curLv);
+    if (this.meta.coins < cost) return false;
+    this.meta.coins -= cost;
+    this.meta.witchLevels[witchId] = curLv + 1;
+    saveMetaProgress(this.meta);
+    this.sound.upgradeSelect();
+    return true;
+  }
+
+  private grantRunCoins(baseAmount: number): void {
+    const greedLv = this.meta.accountUpgrades.coinGreed ?? 0;
+    const mult = 1 + greedLv * 0.2;
+    this.state.runCoins += Math.max(1, Math.round(baseAmount * mult));
+  }
+
+  private getMetaDamageMultiplier(): number {
+    const atkLv = this.meta.accountUpgrades.attackPower ?? 0;
+    const witchLv = this.meta.witchLevels[this.state.player.witchId] ?? 1;
+    return (1 + atkLv * 0.1) * getWitchDamageMultiplier(witchLv);
   }
 
   public togglePause(): void {
@@ -539,7 +644,7 @@ export class GameEngine {
       p.hitFlash = Math.max(0, p.hitFlash - dt);
     }
 
-    const speed = PLAYER_CONFIG.normalSpeed;
+    const speed = PLAYER_CONFIG.normalSpeed * (1 + (this.meta.accountUpgrades.moveSpeed ?? 0) * 0.06);
 
     p.vx = input.moveX * speed;
     p.vy = input.moveY * speed;
@@ -663,7 +768,9 @@ export class GameEngine {
         endY = target.y;
       }
 
-      const powerMult = this.hasSlotBuff('power') ? 1.8 : this.hasSlotBuff('seven') ? 1.6 : 1;
+      const powerMult =
+        (this.hasSlotBuff('power') ? 1.8 : this.hasSlotBuff('seven') ? 1.6 : 1) *
+        this.getMetaDamageMultiplier();
       s.waveBeams.push({
         x: startX,
         y: startY,
@@ -698,14 +805,16 @@ export class GameEngine {
 
     const hasRapid = this.hasSlotBuff('rapid') || this.hasSlotBuff('seven');
     const hasPower = this.hasSlotBuff('power') || this.hasSlotBuff('seven');
-    const dmgMult = this.hasSlotBuff('power') ? 1.8 : this.hasSlotBuff('seven') ? 1.6 : 1;
+    const dmgMult =
+      (this.hasSlotBuff('power') ? 1.8 : this.hasSlotBuff('seven') ? 1.6 : 1) *
+      this.getMetaDamageMultiplier();
     const bonusShots = hasRapid ? 2 : 0;
 
     const lv = Math.min(this.balance.maxMultishot, Math.max(1, p.upgrades.multishot));
     const radius = Math.round(8 * 1.5) + (hasPower ? 2 : 0); // 12px PC bullet (14px during POWER)
 
     if (p.witchId === 'witch_b') {
-      // Witch B: Straight linear shots (max 10) + Auxiliary curved tracking lasers (handled above)
+      // Witch B (Bella): Straight linear shots + Auxiliary curved tracking lasers
       const { straight } = getWitchBGrowth(lv);
       const totalStraight = straight + bonusShots;
       const spacing = totalStraight >= 8 ? 5.2 : 6.4;
@@ -723,8 +832,50 @@ export class GameEngine {
           fromForce: false,
         });
       }
+    } else if (p.witchId === 'witch_c') {
+      // Witch C (Luna): Violet Arcane Homing Orbs curving automatically onto enemies!
+      const count = Math.max(1, Math.min(14, Math.ceil((lv + bonusShots) * 0.75)));
+      const homingSpeed = 760;
+      const spread = Math.min(1.4, 0.22 * (count - 1));
+      for (let i = 0; i < count; i++) {
+        const t = count === 1 ? 0 : i / (count - 1) - 0.5;
+        const angle = a + t * spread;
+        bullets.push({
+          x: muzzleX,
+          y: muzzleY,
+          vx: Math.cos(angle) * homingSpeed,
+          vy: Math.sin(angle) * homingSpeed,
+          radius: radius + 1,
+          damage: 11.5 * dmgMult,
+          color: hasPower ? '#fde047' : '#c084fc',
+          fromForce: false,
+          homing: true,
+          homingTurnRate: 7.8,
+        });
+      }
+    } else if (p.witchId === 'witch_d') {
+      // Witch D (Nova): Heavy Piercing Crimson Energy Bolts punching through entire waves!
+      const count = Math.max(1, Math.min(9, Math.ceil((lv + bonusShots) * 0.5)));
+      const novaSpeed = 1020;
+      const spacing = 14;
+      const halfSpan = ((count - 1) * spacing) / 2;
+      for (let i = 0; i < count; i++) {
+        const offset = i * spacing - halfSpan;
+        bullets.push({
+          x: muzzleX + perpX * offset,
+          y: muzzleY + perpY * offset,
+          vx: cos * novaSpeed,
+          vy: sin * novaSpeed,
+          radius: radius + 4,
+          damage: 14.5 * dmgMult,
+          color: hasPower ? '#fde047' : '#fb7185',
+          fromForce: false,
+          pierceLeft: 3,
+          hitEnemyIds: [],
+        });
+      }
     } else {
-      // Witch A: Pure Spread fan scaling continuously from 1 up to 15 projectiles!
+      // Witch A (Clara): Pure Spread fan scaling continuously from 1 up to 20 projectiles!
       const count = lv + bonusShots;
       if (count === 1) {
         bullets.push({
@@ -738,7 +889,7 @@ export class GameEngine {
           fromForce: false,
         });
       } else {
-        const step = Math.min(0.095, 0.88 / Math.max(1, count - 1));
+        const step = Math.min(0.095, 0.92 / Math.max(1, count - 1));
         const halfSpan = ((count - 1) * step) / 2;
         for (let i = 0; i < count; i++) {
           const angle = a + i * step - halfSpan;
@@ -808,12 +959,13 @@ export class GameEngine {
               '#fbbf24',
             );
           } else if (item.kind === 'gem' || p.upgrades.multishot >= this.balance.maxMultishot) {
-            // GEM gives huge +35% 777 Slot charge + bonus score!
+            // GEM gives huge +35% Chrono Slot charge + Gold Coins + Score!
             this.addSlotGauge(35);
+            this.grantRunCoins(12);
             const bonus = this.balance.gemBonusScore;
             s.score += bonus;
             this.spawnBurst(item.x, item.y, '#fbbf24', 18, 220);
-            this.addFloatingText(p.x, p.y - 34, `GEM +${bonus.toLocaleString()} · SLOT +35%!`, '#fde047');
+            this.addFloatingText(p.x, p.y - 34, `GEM +12🪙 · SLOT +35%!`, '#fde047');
           } else {
             this.addSlotGauge(15);
             p.upgrades.multishot += 1;
@@ -1242,19 +1394,25 @@ export class GameEngine {
         continue;
       }
 
-      let hit = false;
+      let destroyed = false;
       for (const e of s.enemies) {
+        if (b.hitEnemyIds && b.hitEnemyIds.includes(e.id)) continue;
         const dx = b.x - e.x;
         const dy = b.y - e.y;
         const r = b.radius + e.radius;
         if (dx * dx + dy * dy <= r * r) {
           this.damageEnemy(e, b.damage);
           this.spawnSpark(b.x, b.y, b.color, 2);
-          hit = true;
-          break;
+          if (b.pierceLeft && b.pierceLeft > 0) {
+            b.pierceLeft -= 1;
+            b.hitEnemyIds?.push(e.id);
+          } else {
+            destroyed = true;
+            break;
+          }
         }
       }
-      if (!hit) {
+      if (!destroyed) {
         next.push(b);
       }
     }
@@ -1630,7 +1788,7 @@ export class GameEngine {
         return;
       }
 
-      // Destroyed — big jump to 3x3 Slot Gauge based on enemy role!
+      // Destroyed — big jump to Chrono Slot Gauge + Gold Coins based on enemy role!
       const s = this.state;
       const killSlotGain =
         e.role === 'normal'
@@ -1639,23 +1797,22 @@ export class GameEngine {
             ? this.balance.bombGainElite
             : this.balance.bombGainBoss;
       this.addSlotGauge(killSlotGain);
+      this.grantRunCoins(e.role === 'normal' ? 3 : e.role === 'elite' ? 15 : 80);
 
-      // Elite drops: 10% SHIELD, 45% +SHOT (lowered frequency!), 45% GEM (big Slot boost!)
+      // Shield is now Chrono Slot (AEGIS) ONLY! Elites drop +SHOT at lowered 22% rate, otherwise GEM (78%)!
       if (e.role === 'elite' && this.balance.eliteDropsShotItem) {
-        const roll = Math.random() * 100;
-        const dropShield = this.balance.shieldMaxHp > 0 && roll < this.balance.shieldDropChance;
         const isMax = s.player.upgrades.multishot >= this.balance.maxMultishot;
-        const dropShot = !dropShield && !isMax && roll < this.balance.shieldDropChance + this.balance.shotDropChance;
+        const dropShot = !isMax && Math.random() * 100 < this.balance.shotDropChance;
         s.pickups.push({
           x: e.x,
           y: e.y,
           vx: -72,
           vy: 0,
-          kind: dropShield ? 'shield' : dropShot ? 'shot' : 'gem',
+          kind: dropShot ? 'shot' : 'gem',
           age: 0,
         });
-      } else if (e.role === 'normal' && Math.random() < 0.12) {
-        // Normal enemies occasionally drop a GEM to fuel the 3x3 Slot!
+      } else if (e.role === 'normal' && Math.random() < 0.14) {
+        // Normal enemies occasionally drop a GEM to fuel Chrono Slot & Coins!
         s.pickups.push({
           x: e.x,
           y: e.y,
@@ -1746,10 +1903,12 @@ export class GameEngine {
       }
     }
 
-    // Phase 3 (2.45s): Sequence complete -> open Upgrade Menu or Stage 10 Ending!
+    // Phase 3 (2.45s): Sequence complete -> Stage Clear Coin Bonus + Upgrade Menu or Stage 10 Ending!
     if (seq.timer >= seq.duration) {
       s.bossDeathSeq = null;
+      this.grantRunCoins(50 * s.stageNumber);
       if (s.stageNumber >= this.balance.maxStages) {
+        this.bankRunRewards();
         this.sound.victoryFanfare();
         s.mode = 'clear';
       } else {
@@ -2052,9 +2211,10 @@ export class GameEngine {
     }
     seq.dust = nextDust;
 
-    // Complete -> show Game Over overlay cleanly
+    // Complete -> bank run coins & EXP, then show Game Over overlay cleanly
     if (seq.timer >= seq.duration) {
       s.playerDeathSeq = null;
+      this.bankRunRewards();
       s.mode = 'gameover';
     }
   }
@@ -2165,7 +2325,8 @@ export class GameEngine {
     const slot = s.slot;
     if (!s.player.alive || slot.phase !== 'charging' || amount <= 0) return;
 
-    const rateMult = 1 + (s.player.upgrades.bombRateLevel - 1) * 0.25;
+    const metaSlotBonus = (this.meta.accountUpgrades.slotSpeed ?? 0) * 0.12;
+    const rateMult = 1 + metaSlotBonus + (s.player.upgrades.bombRateLevel - 1) * 0.25;
     slot.gauge = Math.min(100, slot.gauge + amount * rateMult);
     if (slot.gauge >= 100) {
       // Trigger 3x3 Arcana Reel Spin!

@@ -193,10 +193,18 @@ export class GameRenderer {
 
     const witchSprite = this.assets.assets.playerWitch;
     if (witchSprite) {
-      // Subtle floating bob & aether broom trail
+      // Subtle floating bob & witch-themed aether broom trail
       const bobY = Math.sin(state.stageTime * 7) * 2;
       const flameLen = 10 + Math.random() * 10;
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.75)';
+      const trailColor =
+        p.witchId === 'witch_b'
+          ? 'rgba(56, 189, 248, 0.8)'
+          : p.witchId === 'witch_c'
+            ? 'rgba(192, 132, 252, 0.85)'
+            : p.witchId === 'witch_d'
+              ? 'rgba(251, 113, 133, 0.88)'
+              : 'rgba(251, 191, 36, 0.82)';
+      ctx.fillStyle = trailColor;
       ctx.beginPath();
       ctx.moveTo(-28, 6 + bobY);
       ctx.lineTo(-28 - flameLen, 9 + bobY);
@@ -1286,24 +1294,34 @@ export class GameRenderer {
       ctx.fillText(`SHIELD HP ${state.force.hp}/${state.force.maxHp}`, GAME_WIDTH - 22, 70);
     } else {
       ctx.fillStyle = '#64748b';
-      ctx.fillText('SHIELD: NONE (SHD · AEGIS 빙고)', GAME_WIDTH - 22, 70);
+      ctx.fillText('SHIELD: NONE (AEGIS 빙고로 획득)', GAME_WIDTH - 22, 70);
     }
+
+    // Live Run Coins earned indicator
+    ctx.fillStyle = '#fde047';
+    ctx.fillText(`🪙 +${Math.floor(state.runCoins).toLocaleString()} COINS`, GAME_WIDTH - 22, 92);
 
     // Bottom-left of Playfield: Selected Witch character + live growth status badge
     ctx.textAlign = 'left';
     const modeX = hudLeft;
     const modeY = GAME_HEIGHT - 24;
-    let witchLabel = `A 마녀 · 부채꼴 ${p.upgrades.multishot}발`;
+    let witchLabel = `A 마녀 (클라라) · 부채꼴 ${p.upgrades.multishot}발`;
     let witchAccent = '#fbbf24';
     if (p.witchId === 'witch_b') {
       const g = getWitchBGrowth(p.upgrades.multishot);
-      witchLabel = `B 마녀 · 직선 ${g.straight}발 + 유도레이저 ${g.lasers}줄기`;
+      witchLabel = `B 마녀 (벨라) · 직선 ${g.straight}발 + 유도레이저 ${g.lasers}줄기`;
       witchAccent = '#38bdf8';
+    } else if (p.witchId === 'witch_c') {
+      witchLabel = `C 마녀 (루나) · 마력 유도탄 Lv.${p.upgrades.multishot}`;
+      witchAccent = '#c084fc';
+    } else if (p.witchId === 'witch_d') {
+      witchLabel = `D 마녀 (노바) · 관통 마력포 Lv.${p.upgrades.multishot}`;
+      witchAccent = '#fb7185';
     }
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.fillRect(modeX, modeY - 18, 310, 24);
+    ctx.fillRect(modeX, modeY - 18, 336, 24);
     ctx.strokeStyle = witchAccent;
-    ctx.strokeRect(modeX, modeY - 18, 310, 24);
+    ctx.strokeRect(modeX, modeY - 18, 336, 24);
     ctx.font = '700 12px ui-monospace, SFMono-Regular, Consolas, monospace';
     ctx.fillStyle = witchAccent;
     ctx.fillText(witchLabel, modeX + 10, modeY - 2);

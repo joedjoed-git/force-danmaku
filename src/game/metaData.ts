@@ -1,0 +1,205 @@
+import { WitchId } from './types';
+
+export type AccountUpgradeId = 'maxLife' | 'attackPower' | 'slotSpeed' | 'coinGreed' | 'moveSpeed';
+
+export interface AccountUpgradeDef {
+  id: AccountUpgradeId;
+  icon: string;
+  title: string;
+  desc: string;
+  maxLevel: number;
+  costs: number[];
+  formatValue: (level: number) => string;
+}
+
+export interface WitchMetaDef {
+  id: WitchId;
+  code: string;
+  name: string;
+  tag: string;
+  desc: string;
+  accent: string;
+  unlockCost: number; // 0 = unlocked by default
+  maxLevel: number;
+}
+
+export interface MetaProgress {
+  coins: number;
+  totalExp: number;
+  accountUpgrades: Record<AccountUpgradeId, number>;
+  unlockedWitches: WitchId[];
+  witchLevels: Record<WitchId, number>;
+}
+
+const META_STORAGE_KEY = 'force_danmaku_meta_v1';
+
+export const ACCOUNT_UPGRADE_DEFS: AccountUpgradeDef[] = [
+  {
+    id: 'maxLife',
+    icon: '❤️',
+    title: '최대 생명력',
+    desc: '출격 시 기본 라이프 +1 증가',
+    maxLevel: 3,
+    costs: [150, 350, 700],
+    formatValue: (lv) => `+${lv} LIFE`,
+  },
+  {
+    id: 'attackPower',
+    icon: '⚔️',
+    title: '기초 화력 강화',
+    desc: '모든 마녀의 공격 데미지 +10%/Lv',
+    maxLevel: 5,
+    costs: [80, 160, 280, 450, 700],
+    formatValue: (lv) => `+${lv * 10}% DMG`,
+  },
+  {
+    id: 'slotSpeed',
+    icon: '⚙️',
+    title: '크로노 슬롯 가속',
+    desc: '크로노 슬롯 충전 속도 +12%/Lv',
+    maxLevel: 5,
+    costs: [90, 180, 300, 480, 750],
+    formatValue: (lv) => `+${lv * 12}% CHARGE`,
+  },
+  {
+    id: 'coinGreed',
+    icon: '🪙',
+    title: '황금 수집술',
+    desc: '전투 코인 획득량 +20%/Lv',
+    maxLevel: 5,
+    costs: [100, 200, 350, 550, 850],
+    formatValue: (lv) => `+${lv * 20}% COINS`,
+  },
+  {
+    id: 'moveSpeed',
+    icon: '🪶',
+    title: '비행 기동력',
+    desc: '빗자루 이동 속도 +6%/Lv',
+    maxLevel: 5,
+    costs: [70, 140, 240, 380, 600],
+    formatValue: (lv) => `+${lv * 6}% SPD`,
+  },
+];
+
+export const WITCH_META_DEFS: WitchMetaDef[] = [
+  {
+    id: 'witch_a',
+    code: 'A',
+    name: 'A 마녀 (클라라)',
+    tag: 'TYPE A · SPREAD',
+    desc: '성장할수록 넓어지는 부채꼴 확산탄\n최대 20발 동시 발사',
+    accent: '#fbbf24',
+    unlockCost: 0,
+    maxLevel: 10,
+  },
+  {
+    id: 'witch_b',
+    code: 'B',
+    name: 'B 마녀 (벨라)',
+    tag: 'TYPE B · LINEAR + LASER',
+    desc: '직선 밀집탄 + 성장 시 곡선 유도 레이저\n안정적인 집중 화력형',
+    accent: '#38bdf8',
+    unlockCost: 0,
+    maxLevel: 10,
+  },
+  {
+    id: 'witch_c',
+    code: 'C',
+    name: 'C 마녀 (루나)',
+    tag: 'TYPE C · HOMING ORBS',
+    desc: '적을 자동 추적해 휘어 들어가는\n보랏빛 마력 유도탄 특화형',
+    accent: '#c084fc',
+    unlockCost: 250,
+    maxLevel: 10,
+  },
+  {
+    id: 'witch_d',
+    code: 'D',
+    name: 'D 마녀 (노바)',
+    tag: 'TYPE D · PIERCING NOVA',
+    desc: '적 무리를 꿰뚫고 다단 타격하는\n대형 관통 진홍 마력포',
+    accent: '#fb7185',
+    unlockCost: 500,
+    maxLevel: 10,
+  },
+];
+
+export function createDefaultMeta(): MetaProgress {
+  return {
+    coins: 0,
+    totalExp: 0,
+    accountUpgrades: {
+      maxLife: 0,
+      attackPower: 0,
+      slotSpeed: 0,
+      coinGreed: 0,
+      moveSpeed: 0,
+    },
+    unlockedWitches: ['witch_a', 'witch_b'],
+    witchLevels: {
+      witch_a: 1,
+      witch_b: 1,
+      witch_c: 1,
+      witch_d: 1,
+    },
+  };
+}
+
+export function loadMetaProgress(): MetaProgress {
+  const def = createDefaultMeta();
+  try {
+    const raw = localStorage.getItem(META_STORAGE_KEY);
+    if (!raw) return def;
+    const parsed = JSON.parse(raw) as Partial<MetaProgress>;
+    const unlocked = Array.isArray(parsed.unlockedWitches)
+      ? Array.from(new Set<WitchId>(['witch_a', 'witch_b', ...parsed.unlockedWitches]))
+      : def.unlockedWitches;
+    return {
+      coins: typeof parsed.coins === 'number' && Number.isFinite(parsed.coins) ? Math.max(0, Math.floor(parsed.coins)) : 0,
+      totalExp: typeof parsed.totalExp === 'number' && Number.isFinite(parsed.totalExp) ? Math.max(0, Math.floor(parsed.totalExp)) : 0,
+      accountUpgrades: { ...def.accountUpgrades, ...(parsed.accountUpgrades ?? {}) },
+      unlockedWitches: unlocked,
+      witchLevels: { ...def.witchLevels, ...(parsed.witchLevels ?? {}) },
+    };
+  } catch {
+    return def;
+  }
+}
+
+export function saveMetaProgress(meta: MetaProgress): void {
+  try {
+    localStorage.setItem(META_STORAGE_KEY, JSON.stringify(meta));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getAccountLevelInfo(totalExp: number): {
+  level: number;
+  currentXp: number;
+  nextXp: number;
+} {
+  let level = 1;
+  let remaining = Math.max(0, Math.floor(totalExp));
+  while (true) {
+    const needed = 120 + (level - 1) * 80;
+    if (remaining < needed) {
+      return { level, currentXp: remaining, nextXp: needed };
+    }
+    remaining -= needed;
+    level += 1;
+  }
+}
+
+export function getWitchUpgradeCost(currentLevel: number): number {
+  return 60 * Math.max(1, currentLevel);
+}
+
+export function getWitchStartingShot(witchLevel: number): number {
+  // Lv 1-2: 1 shot, Lv 3-4: 2 shots, Lv 5-6: 3 shots, Lv 7-8: 4 shots, Lv 9-10: 5 shots
+  return 1 + Math.floor(Math.max(0, witchLevel - 1) / 2);
+}
+
+export function getWitchDamageMultiplier(witchLevel: number): number {
+  return 1 + Math.max(0, witchLevel - 1) * 0.08;
+}

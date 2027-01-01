@@ -9,7 +9,7 @@ export interface GameSettings {
 
 export type UpgradeId = 'bomb' | 'multishot' | 'drone';
 
-export type WitchId = 'witch_a' | 'witch_b';
+export type WitchId = 'witch_a' | 'witch_b' | 'witch_c' | 'witch_d';
 
 export interface UpgradeOption {
   id: UpgradeId;
@@ -129,6 +129,8 @@ export interface PlayerBullet {
   fromForce: boolean;
   homing?: boolean;
   homingTurnRate?: number;
+  pierceLeft?: number;
+  hitEnemyIds?: number[];
 }
 
 export interface WaveBeam {
@@ -314,6 +316,8 @@ export interface GameState {
   scrollX: number;
   score: number;
   highScore: number;
+  runCoins: number;
+  runBanked: boolean;
   graze: number;
   chain: number;
   chainTimer: number;

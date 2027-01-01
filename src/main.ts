@@ -2,6 +2,14 @@ import './style.css';
 import { BalanceModal } from './editor/balanceModal';
 import { LevelEditor } from './editor/levelEditor';
 import { PatternEditor } from './editor/patternEditor';
+import {
+  ACCOUNT_UPGRADE_DEFS,
+  AccountUpgradeId,
+  getAccountLevelInfo,
+  getWitchStartingShot,
+  getWitchUpgradeCost,
+  WITCH_META_DEFS,
+} from './game/metaData';
 import { getStageHpMultiplier } from './game/stage';
 import { InputState, WitchId } from './game/types';
 import { FIXED_DT } from './game/constants';
@@ -20,17 +28,27 @@ const renderer = new GameRenderer(canvas);
 
 // Front-end UI elements
 const uiTitle = document.getElementById('ui-title')!;
+const uiTitleMetaBar = document.getElementById('ui-title-meta-bar')!;
+const uiShop = document.getElementById('ui-shop')!;
+const uiShopAccountLv = document.getElementById('ui-shop-account-lv')!;
+const uiShopCoins = document.getElementById('ui-shop-coins')!;
+const feShopGrid = document.getElementById('fe-shop-grid')!;
+const btnShopTabAccount = document.getElementById('btn-shop-tab-account')!;
+const btnShopTabWitches = document.getElementById('btn-shop-tab-witches')!;
 const uiStages = document.getElementById('ui-stages')!;
 const uiWitch = document.getElementById('ui-witch')!;
 const uiWitchStageBadge = document.getElementById('ui-witch-stage-badge')!;
+const feWitchGrid = document.getElementById('fe-witch-grid')!;
 const stageGrid = document.getElementById('fe-stage-grid')!;
 const uiPause = document.getElementById('ui-pause')!;
 const uiPauseStage = document.getElementById('ui-pause-stage')!;
 const uiOptions = document.getElementById('ui-options')!;
 const uiGameOver = document.getElementById('ui-gameover')!;
 const uiGameOverStats = document.getElementById('ui-gameover-stats')!;
+const uiGameOverReward = document.getElementById('ui-gameover-reward')!;
 const uiEnding = document.getElementById('ui-ending')!;
 const uiEndingStats = document.getElementById('ui-ending-stats')!;
+const uiEndingReward = document.getElementById('ui-ending-reward')!;
 const btnInGameMenu = document.getElementById('btn-ingame-menu')!;
 
 const optVolume = document.getElementById('opt-volume') as HTMLInputElement;
@@ -40,14 +58,137 @@ const optShake = document.getElementById('opt-shake') as HTMLInputElement;
 const optStickAim = document.getElementById('opt-stick-aim') as HTMLInputElement;
 const optStickAimVal = document.getElementById('opt-stick-aim-val')!;
 
-type SubScreen = 'none' | 'stages' | 'witch' | 'options';
+type SubScreen = 'none' | 'stages' | 'witch' | 'options' | 'shop';
+type ShopTab = 'account' | 'witches';
 let activeSubScreen: SubScreen = 'none';
+let activeShopTab: ShopTab = 'account';
 let pendingStageNumber = 1;
 let editorOpen = false;
+
+function renderWitchSelectGrid(): void {
+  feWitchGrid.innerHTML = WITCH_META_DEFS.map((w) => {
+    const unlocked = engine.meta.unlockedWitches.includes(w.id);
+    const lv = engine.meta.witchLevels[w.id] ?? 1;
+    const startShot = getWitchStartingShot(lv);
+    return `
+      <button class="fe-witch-btn ${unlocked ? '' : 'locked'}" data-witch="${w.id}" style="border-color:${unlocked ? w.accent : ''}" type="button">
+        <span class="fe-w-tag" style="color:${w.accent}">${w.tag}</span>
+        <span class="fe-w-name">${w.name}</span>
+        <span class="fe-w-lv">${unlocked ? `Lv.${lv} · 시작 ${startShot}발` : `🔒 ${w.unlockCost} 🪙 (상점에서 해금)`}</span>
+        <span class="fe-w-desc">${w.desc.replace(/\n/g, '<br />')}</span>
+      </button>
+    `;
+  }).join('');
+
+  feWitchGrid.querySelectorAll<HTMLButtonElement>('[data-witch]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const witchId = (btn.dataset.witch as WitchId) ?? 'witch_a';
+      if (!engine.meta.unlockedWitches.includes(witchId)) {
+        openShop('witches');
+        return;
+      }
+      activeSubScreen = 'none';
+      engine.startNewGame(pendingStageNumber, witchId);
+    });
+  });
+}
+
+function renderShopUI(): void {
+  const lvInfo = getAccountLevelInfo(engine.meta.totalExp);
+  uiShopAccountLv.textContent = `ACCOUNT LV.${lvInfo.level} (${lvInfo.currentXp}/${lvInfo.nextXp} EXP)`;
+  uiShopCoins.textContent = `🪙 ${engine.meta.coins.toLocaleString()} COINS`;
+  btnShopTabAccount.classList.toggle('active', activeShopTab === 'account');
+  btnShopTabWitches.classList.toggle('active', activeShopTab === 'witches');
+
+  if (activeShopTab === 'account') {
+    feShopGrid.innerHTML = ACCOUNT_UPGRADE_DEFS.map((def) => {
+      const curLv = engine.meta.accountUpgrades[def.id] ?? 0;
+      const isMax = curLv >= def.maxLevel;
+      const cost = isMax ? 0 : def.costs[curLv] ?? 99999;
+      const canBuy = !isMax && engine.meta.coins >= cost;
+      return `
+        <div class="fe-shop-item">
+          <div>
+            <div class="fe-shop-item-top">
+              <span class="fe-shop-item-title">${def.icon} ${def.title}</span>
+              <span class="fe-shop-item-lv">Lv.${curLv}/${def.maxLevel}</span>
+            </div>
+            <div class="fe-shop-item-desc">${def.desc}<br /><strong style="color:#fde047">현재: ${def.formatValue(curLv)}</strong></div>
+          </div>
+          <button class="fe-shop-buy-btn" data-buy-account="${def.id}" ${canBuy ? '' : 'disabled'} type="button">
+            ${isMax ? 'MAX LEVEL' : `🪙 ${cost.toLocaleString()} COINS 강화`}
+          </button>
+        </div>
+      `;
+    }).join('');
+
+    feShopGrid.querySelectorAll<HTMLButtonElement>('[data-buy-account]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.buyAccount as AccountUpgradeId;
+        if (engine.buyAccountUpgrade(id)) {
+          renderShopUI();
+          syncMetaTitleBar();
+        }
+      });
+    });
+  } else {
+    feShopGrid.innerHTML = WITCH_META_DEFS.map((w) => {
+      const unlocked = engine.meta.unlockedWitches.includes(w.id);
+      const curLv = engine.meta.witchLevels[w.id] ?? 1;
+      const isMax = curLv >= w.maxLevel;
+      const cost = unlocked ? getWitchUpgradeCost(curLv) : w.unlockCost;
+      const canAfford = unlocked ? !isMax && engine.meta.coins >= cost : engine.meta.coins >= cost;
+      const startShot = getWitchStartingShot(curLv);
+      const dmgPct = (curLv - 1) * 8;
+      return `
+        <div class="fe-shop-item ${unlocked ? '' : 'locked'}" style="border-color:${unlocked ? w.accent : ''}">
+          <div>
+            <div class="fe-shop-item-top">
+              <span class="fe-shop-item-title" style="color:${w.accent}">${w.name}</span>
+              <span class="fe-shop-item-lv">${unlocked ? `Lv.${curLv}/${w.maxLevel}` : 'LOCKED'}</span>
+            </div>
+            <div class="fe-shop-item-desc">
+              ${w.desc.replace(/\n/g, '<br />')}<br />
+              <strong style="color:#fde047">${unlocked ? `시작 ${startShot}발 · 화력 +${dmgPct}%` : `해금 필요: ${w.unlockCost} 🪙`}</strong>
+            </div>
+          </div>
+          <button class="fe-shop-buy-btn" data-witch-action="${unlocked ? 'upgrade' : 'unlock'}" data-witch-id="${w.id}" ${canAfford ? '' : 'disabled'} type="button">
+            ${!unlocked ? `🔓 🪙 ${cost.toLocaleString()} 해금` : isMax ? 'MAX LEVEL' : `🪙 ${cost.toLocaleString()} 레벨업`}
+          </button>
+        </div>
+      `;
+    }).join('');
+
+    feShopGrid.querySelectorAll<HTMLButtonElement>('[data-witch-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const action = btn.dataset.witchAction;
+        const id = btn.dataset.witchId as WitchId;
+        const ok = action === 'unlock' ? engine.unlockWitch(id) : engine.upgradeWitch(id);
+        if (ok) {
+          renderShopUI();
+          renderWitchSelectGrid();
+          syncMetaTitleBar();
+        }
+      });
+    });
+  }
+}
+
+function syncMetaTitleBar(): void {
+  const lvInfo = getAccountLevelInfo(engine.meta.totalExp);
+  uiTitleMetaBar.textContent = `ACCOUNT LV.${lvInfo.level} · 🪙 ${engine.meta.coins.toLocaleString()} COINS`;
+}
+
+function openShop(tab: ShopTab = 'account'): void {
+  activeShopTab = tab;
+  renderShopUI();
+  activeSubScreen = 'shop';
+}
 
 function openWitchSelect(stageNumber: number): void {
   pendingStageNumber = stageNumber;
   uiWitchStageBadge.textContent = `STAGE ${stageNumber} SORTIE`;
+  renderWitchSelectGrid();
   activeSubScreen = 'witch';
 }
 
@@ -146,18 +287,30 @@ function syncOptionsInputs(): void {
 
 syncOptionsInputs();
 renderStageSelectGrid();
+renderWitchSelectGrid();
+syncMetaTitleBar();
 
 // Title Screen Menu buttons
 document.getElementById('btn-title-start')?.addEventListener('click', () => {
   openWitchSelect(1);
 });
 
-document.querySelectorAll<HTMLButtonElement>('[data-witch]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const witchId = (btn.dataset.witch as WitchId) ?? 'witch_a';
-    activeSubScreen = 'none';
-    engine.startNewGame(pendingStageNumber, witchId);
-  });
+document.getElementById('btn-title-shop')?.addEventListener('click', () => {
+  openShop('account');
+});
+
+btnShopTabAccount.addEventListener('click', () => {
+  activeShopTab = 'account';
+  renderShopUI();
+});
+
+btnShopTabWitches.addEventListener('click', () => {
+  activeShopTab = 'witches';
+  renderShopUI();
+});
+
+document.getElementById('btn-shop-back')?.addEventListener('click', () => {
+  activeSubScreen = 'none';
 });
 
 document.getElementById('btn-witch-back')?.addEventListener('click', () => {
@@ -252,6 +405,10 @@ document.getElementById('btn-gameover-restart')?.addEventListener('click', () =>
   engine.restartCurrentStage();
 });
 
+document.getElementById('btn-gameover-shop')?.addEventListener('click', () => {
+  openShop('account');
+});
+
 document.getElementById('btn-gameover-title')?.addEventListener('click', () => {
   activeSubScreen = 'none';
   engine.returnToTitle();
@@ -260,6 +417,10 @@ document.getElementById('btn-gameover-title')?.addEventListener('click', () => {
 document.getElementById('btn-ending-replay')?.addEventListener('click', () => {
   activeSubScreen = 'none';
   engine.startNewGame(1);
+});
+
+document.getElementById('btn-ending-shop')?.addEventListener('click', () => {
+  openShop('account');
 });
 
 document.getElementById('btn-ending-title')?.addEventListener('click', () => {
@@ -274,6 +435,7 @@ const gamepadBadge = document.getElementById('gamepad-status-badge');
 // Unified UI Focus & Select controller (WASD / D-pad / Left Thumbstick + Space / Facebutton Down)
 const overlayMap: Record<string, HTMLElement> = {
   title: uiTitle,
+  shop: uiShop,
   stages: uiStages,
   witch: uiWitch,
   pause: uiPause,
@@ -288,6 +450,7 @@ let focusedEl: HTMLElement | null = null;
 function getActiveOverlayKey(): string | null {
   const mode = engine.state.mode;
   if (activeSubScreen === 'options') return 'options';
+  if (activeSubScreen === 'shop') return 'shop';
   if (mode === 'title') {
     if (activeSubScreen === 'stages') return 'stages';
     if (activeSubScreen === 'witch') return 'witch';
@@ -456,24 +619,36 @@ function syncFrontEndUI(): void {
   const mode = s.mode;
 
   uiTitle.classList.toggle('hidden', mode !== 'title' || activeSubScreen !== 'none');
+  uiShop.classList.toggle('hidden', activeSubScreen !== 'shop');
   uiStages.classList.toggle('hidden', mode !== 'title' || activeSubScreen !== 'stages');
   uiWitch.classList.toggle('hidden', mode !== 'title' || activeSubScreen !== 'witch');
   uiPause.classList.toggle('hidden', mode !== 'paused' || activeSubScreen !== 'none');
   uiOptions.classList.toggle('hidden', activeSubScreen !== 'options');
-  uiGameOver.classList.toggle('hidden', mode !== 'gameover');
-  uiEnding.classList.toggle('hidden', mode !== 'clear');
+  uiGameOver.classList.toggle('hidden', mode !== 'gameover' || activeSubScreen !== 'none');
+  uiEnding.classList.toggle('hidden', mode !== 'clear' || activeSubScreen !== 'none');
   btnInGameMenu.classList.toggle('hidden', mode !== 'playing');
+
+  if (mode === 'title') {
+    syncMetaTitleBar();
+  }
 
   if (mobileControls) {
     mobileControls.style.visibility = mode === 'playing' ? 'visible' : 'hidden';
   }
 
+  const bank = engine.lastRunBankResult;
+  const rewardText = bank
+    ? `🪙 +${bank.coinsEarned.toLocaleString()} COINS 획득${bank.leveledUp ? ` · ★ ACCOUNT LV.${bank.newLevel} UP!` : ''}`
+    : `🪙 +${Math.floor(engine.state.runCoins).toLocaleString()} COINS`;
+
   if (mode === 'paused') {
     uiPauseStage.textContent = `STAGE ${s.stageNumber}`;
   } else if (mode === 'gameover') {
     uiGameOverStats.textContent = `STAGE ${s.stageNumber} · SCORE ${s.score} · GRAZE ${s.graze}`;
+    uiGameOverReward.textContent = rewardText;
   } else if (mode === 'clear') {
     uiEndingStats.textContent = `FINAL SCORE ${s.score}  |  GRAZE ${s.graze}  |  SHOT ${s.player.upgrades.multishot}/${engine.balance.maxMultishot}  |  DRONE ${s.player.upgrades.drones}`;
+    uiEndingReward.textContent = rewardText;
   }
 
   if (btnForce) {

@@ -106,6 +106,183 @@ body {
   box-shadow: inset 0 0 0 1.5px rgba(253, 224, 71, 0.75);
 }
 
+/* Meta Progression Shop, Coin Wallet & 4-Witch Select Styles */
+.fe-meta-pill {
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  color: #fef08a;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.fe-btn-gold {
+  border-color: rgba(250, 204, 21, 0.65) !important;
+  background: rgba(202, 138, 4, 0.22) !important;
+  color: #fef08a !important;
+}
+
+.fe-btn-gold:hover {
+  background: rgba(202, 138, 4, 0.38) !important;
+  border-color: #fde047 !important;
+}
+
+.fe-reward-banner {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(250, 204, 21, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fde047;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.fe-shop-card {
+  width: min(95%, 680px);
+  max-height: 88%;
+  overflow-y: auto;
+  align-items: stretch;
+  text-align: left;
+  gap: 12px;
+}
+
+.fe-shop-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.fe-coin-wallet {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.18);
+  border: 1.5px solid #fde047;
+  color: #fef08a;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.fe-shop-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.fe-tab-btn {
+  padding: 9px 12px;
+  border-radius: 7px;
+  border: 1px solid #334155;
+  background: rgba(15, 23, 42, 0.85);
+  color: #94a3b8;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fe-tab-btn.active {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.22);
+  color: #f8fafc;
+}
+
+.fe-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .fe-shop-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.fe-shop-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid #334155;
+}
+
+.fe-shop-item.locked {
+  border-color: rgba(148, 163, 184, 0.3);
+  background: rgba(15, 23, 42, 0.68);
+}
+
+.fe-shop-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fe-shop-item-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.fe-shop-item-lv {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #38bdf8;
+}
+
+.fe-shop-item-desc {
+  font-size: 11.5px;
+  color: #94a3b8;
+  line-height: 1.4;
+}
+
+.fe-shop-buy-btn {
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(250, 204, 21, 0.65);
+  background: rgba(202, 138, 4, 0.25);
+  color: #fef08a;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.fe-shop-buy-btn:hover:not(:disabled) {
+  background: rgba(202, 138, 4, 0.45);
+}
+
+.fe-shop-buy-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  border-color: #334155;
+  background: rgba(30, 41, 59, 0.5);
+  color: #94a3b8;
+}
+
+.fe-witch-btn.locked {
+  opacity: 0.62;
+  border-style: dashed;
+}
+
+.fe-w-lv {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fde047;
+}
+
 /* Mobile Touch Overlay Buttons (compact 50% size, uniform dimensions) */
 .mobile-controls {
   display: none;

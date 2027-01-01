@@ -25,7 +25,7 @@ export interface BalanceConfig {
   bombGainBoss: number;
 }
 
-const BALANCE_STORAGE_KEY = 'force_danmaku_balance_v6';
+const BALANCE_STORAGE_KEY = 'force_danmaku_balance_v7';
 
 export function createDefaultBalance(): BalanceConfig {
   return {
@@ -43,9 +43,9 @@ export function createDefaultBalance(): BalanceConfig {
     enemySpawnCountScale: 1.25,
     maxMultishot: 20,
     eliteDropsShotItem: true,
-    shotDropChance: 45,
+    shotDropChance: 22,
     shieldMaxHp: 3,
-    shieldDropChance: 10,
+    shieldDropChance: 0,
     gemBonusScore: 10000,
     bombPassiveRate: 2.8,
     bombGainNormal: 12,
