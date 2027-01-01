@@ -9,7 +9,7 @@ import {
   PLAYFIELD_WIDTH,
   SIDEBAR_WIDTH,
 } from '../game/constants';
-import { getWitchBGrowth, SLOT_SYMBOL_META, SLOT_SYMBOLS } from '../game/engine';
+import { getWitchBGrowth, SLOT_SYMBOL_META } from '../game/engine';
 import { Enemy, EnemyBullet, GameState } from '../game/types';
 import { AssetStore } from './assets';
 
@@ -93,14 +93,30 @@ export class GameRenderer {
   private drawBackground(state: GameState): void {
     const ctx = this.ctx;
     const bg = this.assets.getStageBackground(state.stageNumber);
+    const prevBg =
+      state.bgBlendProgress < 1 ? this.assets.getStageBackground(state.bgBlendFromStage) : null;
 
     if (bg) {
-      // Crisp nearest-neighbor pixel art scrolling background (Stage 1: Copper Twilight, Stage 2: Deep Night)
+      // Crisp nearest-neighbor pixel art scrolling background with smooth Page-to-Page crossfade!
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       const scroll = Math.floor((state.scrollX * 0.45) % GAME_WIDTH);
-      ctx.drawImage(bg, -scroll, 0, GAME_WIDTH, GAME_HEIGHT);
-      ctx.drawImage(bg, GAME_WIDTH - scroll, 0, GAME_WIDTH, GAME_HEIGHT);
+
+      if (prevBg && state.bgBlendProgress < 1) {
+        // Draw previous Page background underneath
+        ctx.drawImage(prevBg, -scroll, 0, GAME_WIDTH, GAME_HEIGHT);
+        ctx.drawImage(prevBg, GAME_WIDTH - scroll, 0, GAME_WIDTH, GAME_HEIGHT);
+        // Smoothstep crossfade alpha for the incoming Page background
+        const t = Math.max(0, Math.min(1, state.bgBlendProgress));
+        const smooth = t * t * (3 - 2 * t);
+        ctx.globalAlpha = smooth;
+        ctx.drawImage(bg, -scroll, 0, GAME_WIDTH, GAME_HEIGHT);
+        ctx.drawImage(bg, GAME_WIDTH - scroll, 0, GAME_WIDTH, GAME_HEIGHT);
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.drawImage(bg, -scroll, 0, GAME_WIDTH, GAME_HEIGHT);
+        ctx.drawImage(bg, GAME_WIDTH - scroll, 0, GAME_WIDTH, GAME_HEIGHT);
+      }
 
       // Subtle atmospheric dim so vivid danmaku bullets always stay 100% readable
       ctx.fillStyle = state.stageNumber % 2 === 1 ? 'rgba(18, 8, 14, 0.22)' : 'rgba(4, 8, 20, 0.22)';
@@ -1368,26 +1384,63 @@ export class GameRenderer {
       ctx.fillText('WARNING // BOSS APPROACHING', playCenterX, GAME_HEIGHT / 2 + 12);
     }
 
-    // Seamless Non-Blocking Page Transition Banner (PAGE 1 -> PAGE 2 -> ...)
+    // Seamless Non-Blocking Page Transition Banner (3.5s calm breath while BG blends!)
     if (state.pageBannerTimer > 0) {
       const t = state.pageBannerTimer;
-      const alpha = t < 0.45 ? t / 0.45 : t > 2.15 ? Math.max(0, (2.6 - t) / 0.45) : 1;
+      const alpha = t < 0.55 ? t / 0.55 : t > 2.95 ? Math.max(0, (3.5 - t) / 0.55) : 1;
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
       ctx.fillStyle = 'rgba(8, 13, 28, 0.72)';
-      ctx.fillRect(PLAYFIELD_LEFT, GAME_HEIGHT * 0.33 - 38, PLAYFIELD_WIDTH, 86);
+      ctx.fillRect(PLAYFIELD_LEFT, GAME_HEIGHT * 0.35 - 38, PLAYFIELD_WIDTH, 88);
       ctx.fillStyle = 'rgba(253, 224, 71, 0.65)';
-      ctx.fillRect(PLAYFIELD_LEFT, GAME_HEIGHT * 0.33 - 38, PLAYFIELD_WIDTH, 2);
-      ctx.fillRect(PLAYFIELD_LEFT, GAME_HEIGHT * 0.33 + 46, PLAYFIELD_WIDTH, 2);
+      ctx.fillRect(PLAYFIELD_LEFT, GAME_HEIGHT * 0.35 - 38, PLAYFIELD_WIDTH, 2);
+      ctx.fillRect(PLAYFIELD_LEFT, GAME_HEIGHT * 0.35 + 48, PLAYFIELD_WIDTH, 2);
 
       ctx.textAlign = 'center';
       ctx.font = '900 34px ui-monospace, SFMono-Regular, Consolas, monospace';
       ctx.fillStyle = '#fde047';
-      ctx.fillText(`— ${state.pageBannerTitle} —`, playCenterX, GAME_HEIGHT * 0.33 + 2);
+      ctx.fillText(`— ${state.pageBannerTitle} —`, playCenterX, GAME_HEIGHT * 0.35 + 2);
 
       ctx.font = '600 15px "Segoe UI", sans-serif';
       ctx.fillStyle = '#e2e8f0';
-      ctx.fillText(state.pageBannerSub, playCenterX, GAME_HEIGHT * 0.33 + 30);
+      ctx.fillText(state.pageBannerSub, playCenterX, GAME_HEIGHT * 0.35 + 31);
+      ctx.restore();
+    }
+
+    // In-Game Chrono Slot Bingo Notification Toast (top-center of Playfield)
+    if (state.slotNotifyTimer > 0) {
+      const nt = state.slotNotifyTimer;
+      const alpha = nt < 0.45 ? nt / 0.45 : nt > 2.65 ? Math.max(0, (3.0 - nt) / 0.35) : 1;
+      const slideY = nt > 2.65 ? (1 - alpha) * -18 : 0;
+      const toastW = 460;
+      const toastH = 74;
+      const toastX = playCenterX - toastW * 0.5;
+      const toastY = 58 + slideY;
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.fillStyle = 'rgba(9, 14, 28, 0.9)';
+      ctx.fillRect(toastX, toastY, toastW, toastH);
+      ctx.strokeStyle = state.slotNotifyColor;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(toastX, toastY, toastW, toastH);
+      // Left & right accent bars
+      ctx.fillStyle = state.slotNotifyColor;
+      ctx.fillRect(toastX, toastY, 5, toastH);
+      ctx.fillRect(toastX + toastW - 5, toastY, 5, toastH);
+
+      ctx.textAlign = 'center';
+      ctx.font = '800 11px ui-monospace, SFMono-Regular, Consolas, monospace';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(state.slotNotifyBadge, playCenterX, toastY + 19);
+
+      ctx.font = '900 18px "Segoe UI", sans-serif';
+      ctx.fillStyle = state.slotNotifyColor;
+      ctx.fillText(state.slotNotifyTitle, playCenterX, toastY + 44);
+
+      ctx.font = '600 11.5px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText(state.slotNotifyDesc, playCenterX, toastY + 63);
       ctx.restore();
     }
 
@@ -1397,6 +1450,7 @@ export class GameRenderer {
   private drawSlotMachineHUD(state: GameState): void {
     const ctx = this.ctx;
     const slot = state.slot;
+    const p = state.player;
     const isSpinning = slot.phase === 'spinning';
     const isActive = slot.phase === 'active';
 
@@ -1410,62 +1464,128 @@ export class GameRenderer {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, SIDEBAR_WIDTH, GAME_HEIGHT);
 
-    // Subtle celebratory flash tint on Bingo!
     if (slot.bingoFlash > 0) {
       ctx.fillStyle = `rgba(253, 224, 71, ${0.22 * slot.bingoFlash})`;
       ctx.fillRect(0, 0, SIDEBAR_WIDTH, GAME_HEIGHT);
     }
 
-    // Brass / Neon vertical divider separating Sidebar from Playfield
     const dividerColor = isActive ? '#fde047' : isSpinning ? '#fb923c' : '#38bdf8';
     ctx.fillStyle = dividerColor;
     ctx.globalAlpha = isActive || isSpinning ? 0.9 : 0.45;
     ctx.fillRect(SIDEBAR_WIDTH - 2, 0, 2, GAME_HEIGHT);
     ctx.globalAlpha = 1;
 
-    // 2) Header Branding: CHRONO SLOT (3x3 CORE META)
     const cxMid = SIDEBAR_WIDTH * 0.5;
-    ctx.textAlign = 'center';
-    ctx.font = '700 10px ui-monospace, SFMono-Regular, Consolas, monospace';
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText('3×3 BINGO CORE META', cxMid, 24);
 
-    ctx.font = '900 18px ui-monospace, SFMono-Regular, Consolas, monospace';
-    ctx.fillStyle = isActive ? '#fde047' : isSpinning ? '#fb923c' : '#f8fafc';
-    ctx.fillText('CHRONO SLOT', cxMid, 46);
+    // 2) TOP: Belle Époque Witch Portrait with HP Reaction & Torn Clothes!
+    const isHitReact = state.playerHitFlash > 0.1 || p.hitFlash > 0;
+    const isCritical = p.lives <= 1;
+    const portraitImg = isHitReact
+      ? this.assets.assets.witchPortraitHit ?? this.assets.assets.witchPortraitDamaged
+      : isCritical
+        ? this.assets.assets.witchPortraitDamaged ?? this.assets.assets.witchPortraitHealthy
+        : this.assets.assets.witchPortraitHealthy;
 
-    // Live Phase Status Pill
-    const pillW = SIDEBAR_WIDTH - 28;
-    const pillX = 14;
-    const pillY = 58;
-    ctx.fillStyle = isActive
-      ? 'rgba(250, 204, 21, 0.2)'
-      : isSpinning
-        ? 'rgba(249, 115, 22, 0.22)'
-        : 'rgba(56, 189, 248, 0.14)';
-    ctx.strokeStyle = dividerColor;
-    ctx.lineWidth = 1.4;
-    ctx.fillRect(pillX, pillY, pillW, 24);
-    ctx.strokeRect(pillX, pillY, pillW, 24);
+    const portSize = 204;
+    const portX = Math.round((SIDEBAR_WIDTH - portSize) * 0.5);
+    const portY = 14;
+    const shakeX = isHitReact ? (Math.random() - 0.5) * 8 : 0;
+    const shakeY = isHitReact ? (Math.random() - 0.5) * 8 : 0;
 
-    ctx.font = '800 12px ui-monospace, SFMono-Regular, Consolas, monospace';
-    ctx.fillStyle = isActive ? '#fef08a' : isSpinning ? '#fdba74' : '#7dd3fc';
-    if (isSpinning) {
-      ctx.fillText('★ SPINNING!! ★', cxMid, pillY + 16);
-    } else if (isActive) {
-      ctx.fillText(`★ BINGO x${slot.bingoLines.length} · ${slot.buffTimer.toFixed(1)}s`, cxMid, pillY + 16);
-    } else {
-      ctx.fillText(`CHARGE  ${Math.floor(slot.gauge)}%`, cxMid, pillY + 16);
+    ctx.save();
+    ctx.fillStyle = '#070b16';
+    ctx.fillRect(portX, portY, portSize, portSize);
+
+    if (portraitImg) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(portX + 2, portY + 2, portSize - 4, portSize - 4);
+      ctx.clip();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(portraitImg, portX + 2 + shakeX, portY + 2 + shakeY, portSize - 4, portSize - 4);
+      ctx.restore();
     }
 
-    // 3) Large Crisp 3x3 Slot Grid
-    const cellW = 58;
-    const cellH = 54;
+    // Portrait frame border reacts to Hit / Critical HP / Bingo!
+    const portBorder = isHitReact
+      ? '#f43f5e'
+      : isCritical
+        ? '#fb7185'
+        : isActive
+          ? '#fde047'
+          : 'rgba(56, 189, 248, 0.65)';
+    ctx.strokeStyle = portBorder;
+    ctx.lineWidth = isHitReact || isActive ? 2.8 : 1.8;
+    ctx.strokeRect(portX, portY, portSize, portSize);
+
+    // Subtle status strip directly below Portrait
+    const stripY = portY + portSize + 6;
+    ctx.fillStyle = isHitReact
+      ? 'rgba(244, 63, 94, 0.35)'
+      : isCritical
+        ? 'rgba(244, 63, 94, 0.18)'
+        : 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(portX, stripY, portSize, 24);
+    ctx.strokeStyle = portBorder;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(portX, stripY, portSize, 24);
+
+    ctx.textAlign = 'center';
+    ctx.font = '800 11px "Segoe UI", sans-serif';
+    if (isHitReact) {
+      ctx.fillStyle = '#fecdd3';
+      ctx.fillText('💥 피격!! 옷이 찢어졌다!', cxMid, stripY + 16);
+    } else if (isCritical) {
+      ctx.fillStyle = '#fda4af';
+      ctx.fillText(`⚠ 위기 상태 (HP ${Math.max(0, p.lives)} · 손상)`, cxMid, stripY + 16);
+    } else if (isActive) {
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(`★ 크로노 버스트 발동! (HP ${p.lives})`, cxMid, stripY + 16);
+    } else {
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillText(`✨ 마녀 컨디션 양호 (HP ${p.lives})`, cxMid, stripY + 16);
+    }
+    ctx.restore();
+
+    // 3) MIDDLE / LOWER-MIDDLE: Enlarged 3x3 CHRONO SLOT!
+    const slotHeaderY = 278;
+    ctx.textAlign = 'center';
+    ctx.font = '900 19px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = isActive ? '#fde047' : isSpinning ? '#fb923c' : '#f8fafc';
+    ctx.fillText('CHRONO SLOT', cxMid, slotHeaderY);
+
+    // Live Phase Status Pill
+    const pillW = SIDEBAR_WIDTH - 24;
+    const pillX = 12;
+    const pillY = slotHeaderY + 10;
+    ctx.fillStyle = isActive
+      ? 'rgba(250, 204, 21, 0.22)'
+      : isSpinning
+        ? 'rgba(249, 115, 22, 0.24)'
+        : 'rgba(56, 189, 248, 0.14)';
+    ctx.strokeStyle = dividerColor;
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(pillX, pillY, pillW, 28);
+    ctx.strokeRect(pillX, pillY, pillW, 28);
+
+    ctx.font = '800 13px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = isActive ? '#fef08a' : isSpinning ? '#fdba74' : '#7dd3fc';
+    if (isSpinning) {
+      ctx.fillText('★ SPINNING!! ★', cxMid, pillY + 19);
+    } else if (isActive) {
+      ctx.fillText(`★ BINGO x${slot.bingoLines.length} · ${slot.buffTimer.toFixed(1)}s`, cxMid, pillY + 19);
+    } else {
+      ctx.fillText(`CHARGE  ${Math.floor(slot.gauge)}%`, cxMid, pillY + 19);
+    }
+
+    // Enlarged Crisp 3x3 Slot Grid (68x64 cells!)
+    const cellW = 68;
+    const cellH = 64;
     const gap = 6;
     const gridW = cellW * 3 + gap * 2;
     const gridH = cellH * 3 + gap * 2;
     const gridX = Math.round((SIDEBAR_WIDTH - gridW) * 0.5);
-    const gridY = 98;
+    const gridY = pillY + 38;
 
     const winningCells = new Set<number>();
     if (isActive) {
@@ -1497,27 +1617,27 @@ export class GameRenderer {
         ctx.strokeStyle = isWinCell
           ? '#fde047'
           : colSpinning
-            ? 'rgba(251, 146, 60, 0.8)'
-            : 'rgba(100, 116, 139, 0.42)';
-        ctx.lineWidth = isWinCell ? 2.2 : 1.2;
+            ? 'rgba(251, 146, 60, 0.85)'
+            : 'rgba(100, 116, 139, 0.45)';
+        ctx.lineWidth = isWinCell ? 2.5 : 1.3;
         ctx.strokeRect(x, y, cellW, cellH);
 
-        const spinOffsetY = colSpinning ? Math.sin(slot.spinTimer * 52 + col * 2.1) * 5 : 0;
+        const spinOffsetY = colSpinning ? Math.sin(slot.spinTimer * 52 + col * 2.1) * 6 : 0;
         ctx.textAlign = 'center';
         ctx.fillStyle = meta.color;
         ctx.font =
           sym === 'seven'
-            ? '900 24px ui-monospace, SFMono-Regular, Consolas, monospace'
-            : '700 21px "Segoe UI Emoji", "Segoe UI", sans-serif';
-        ctx.fillText(meta.icon, x + cellW * 0.5, y + 30 + spinOffsetY);
+            ? '900 28px ui-monospace, SFMono-Regular, Consolas, monospace'
+            : '700 25px "Segoe UI Emoji", "Segoe UI", sans-serif';
+        ctx.fillText(meta.icon, x + cellW * 0.5, y + 36 + spinOffsetY);
 
-        ctx.font = '700 9.5px ui-monospace, SFMono-Regular, Consolas, monospace';
+        ctx.font = '800 10.5px ui-monospace, SFMono-Regular, Consolas, monospace';
         ctx.fillStyle = isWinCell ? '#ffffff' : '#94a3b8';
-        ctx.fillText(meta.short, x + cellW * 0.5, y + 47);
+        ctx.fillText(meta.short, x + cellW * 0.5, y + 55);
       }
     }
 
-    // Glowing Bingo Lines across the 3x3 board!
+    // Glowing Bingo Lines across the enlarged 3x3 board!
     if (isActive && slot.bingoLines.length > 0) {
       const pulse = 0.72 + 0.28 * Math.sin(state.stageTime * 12);
       for (const line of slot.bingoLines) {
@@ -1527,16 +1647,16 @@ export class GameRenderer {
         ctx.save();
         ctx.lineCap = 'round';
         ctx.strokeStyle = meta.color;
-        ctx.globalAlpha = 0.48 * pulse;
-        ctx.lineWidth = 10;
+        ctx.globalAlpha = 0.5 * pulse;
+        ctx.lineWidth = 12;
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
         ctx.lineTo(p2.x, p2.y);
         ctx.stroke();
 
         ctx.strokeStyle = '#ffffff';
-        ctx.globalAlpha = 0.92 * pulse;
-        ctx.lineWidth = 3;
+        ctx.globalAlpha = 0.94 * pulse;
+        ctx.lineWidth = 3.5;
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
         ctx.lineTo(p2.x, p2.y);
@@ -1545,11 +1665,11 @@ export class GameRenderer {
       }
     }
 
-    // 4) Main Gauge / Active Duration Bar
-    const barX = 14;
-    const barY = gridY + gridH + 16;
-    const barW = SIDEBAR_WIDTH - 28;
-    const barH = 14;
+    // 4) Prominent Charge / Active Buff Progress Bar
+    const barX = 12;
+    const barY = gridY + gridH + 14;
+    const barW = SIDEBAR_WIDTH - 24;
+    const barH = 16;
     ctx.fillStyle = 'rgba(2, 6, 23, 0.95)';
     ctx.fillRect(barX, barY, barW, barH);
 
@@ -1573,88 +1693,31 @@ export class GameRenderer {
       ctx.strokeRect(barX, barY, barW, barH);
     }
 
-    // 5) Active Ability Detail Card
-    const cardX = 14;
-    const cardY = barY + 26;
-    const cardW = SIDEBAR_WIDTH - 28;
-    const cardH = 104;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    ctx.strokeStyle = isActive ? 'rgba(253, 224, 71, 0.7)' : 'rgba(51, 65, 85, 0.8)';
-    ctx.lineWidth = 1.2;
-    ctx.fillRect(cardX, cardY, cardW, cardH);
-    ctx.strokeRect(cardX, cardY, cardW, cardH);
-
+    // Compact 1-line active summary above the Foldable Guide toggle
+    const summaryY = barY + 34;
     ctx.textAlign = 'center';
-    if (isActive && slot.activeBuffs.length > 0) {
-      ctx.font = '800 11px ui-monospace, SFMono-Regular, Consolas, monospace';
-      ctx.fillStyle = '#fde047';
-      ctx.fillText('ACTIVE BINGO POWER', cxMid, cardY + 20);
-
-      slot.activeBuffs.slice(0, 2).forEach((sym, idx) => {
-        const meta = SLOT_SYMBOL_META[sym];
-        const yOff = cardY + 42 + idx * 30;
-        ctx.font = '800 13px "Segoe UI", sans-serif';
-        ctx.fillStyle = meta.color;
-        ctx.fillText(`${meta.icon} ${meta.title}`, cxMid, yOff);
-        ctx.font = '500 10px "Segoe UI", sans-serif';
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillText(meta.desc, cxMid, yOff + 14);
-      });
-
-      if (slot.pendingBombStrikes > 0) {
-        ctx.font = '800 10.5px ui-monospace, SFMono-Regular, Consolas, monospace';
-        ctx.fillStyle = '#fb7185';
-        ctx.fillText(
-          `💣 NEXT STRIKE IN ${Math.max(0, slot.nextBombStrikeTimer).toFixed(1)}s (${slot.pendingBombStrikes}회 남음)`,
-          cxMid,
-          cardY + cardH - 6,
-        );
-      }
-    } else if (isSpinning) {
-      ctx.font = '800 13px "Segoe UI", sans-serif';
-      ctx.fillStyle = '#fdba74';
-      ctx.fillText('띠리리리링~', cxMid, cardY + 46);
-      ctx.font = '600 11px "Segoe UI", sans-serif';
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillText('빙고 능력을 추첨 중...', cxMid, cardY + 68);
-    } else {
-      ctx.font = '700 11px ui-monospace, SFMono-Regular, Consolas, monospace';
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillText('CHARGE SOURCES', cxMid, cardY + 20);
-      ctx.font = '500 11px "Segoe UI", sans-serif';
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillText('· 생존 자연 충전 (천천히↑)', cxMid, cardY + 42);
-      ctx.fillText('· 적 공격 & 처치 (대폭↑)', cxMid, cardY + 60);
-      ctx.fillText('· 보석(GEM) 획득 (+35%!)', cxMid, cardY + 78);
+    if (isActive && slot.pendingBombStrikes > 0) {
+      ctx.font = '800 11.5px ui-monospace, SFMono-Regular, Consolas, monospace';
       ctx.fillStyle = '#fb7185';
-      ctx.fillText('※ 폭탄은 빙고로만 발동!', cxMid, cardY + 95);
-    }
-
-    // 6) Compact 6-Symbol Legend at bottom of Left Sidebar
-    const legY = cardY + cardH + 16;
-    ctx.textAlign = 'left';
-    ctx.font = '700 9.5px ui-monospace, SFMono-Regular, Consolas, monospace';
-    ctx.fillStyle = '#64748b';
-    ctx.fillText('BINGO SYMBOLS', 16, legY);
-
-    SLOT_SYMBOLS.forEach((sym, i) => {
-      const meta = SLOT_SYMBOL_META[sym];
-      const ry = legY + 16 + i * 33;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-      ctx.fillRect(14, ry - 11, SIDEBAR_WIDTH - 28, 29);
-
-      ctx.font = sym === 'seven' ? '900 13px ui-monospace, monospace' : '700 12.5px "Segoe UI Emoji", sans-serif';
-      ctx.fillStyle = meta.color;
-      ctx.fillText(meta.icon, 21, ry + 5);
-
-      ctx.font = '700 10.5px "Segoe UI", sans-serif';
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillText(meta.title, 42, ry);
-
-      ctx.font = '500 9px "Segoe UI", sans-serif';
+      ctx.fillText(
+        `💣 NEXT STRIKE ${Math.max(0, slot.nextBombStrikeTimer).toFixed(1)}s (${slot.pendingBombStrikes}회 남음)`,
+        cxMid,
+        summaryY,
+      );
+    } else if (isActive && slot.activeBuffs.length > 0) {
+      const names = slot.activeBuffs.map((b) => `${SLOT_SYMBOL_META[b].icon}${SLOT_SYMBOL_META[b].title}`).join(' + ');
+      ctx.font = '800 12px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText(names, cxMid, summaryY);
+    } else if (isSpinning) {
+      ctx.font = '700 12px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#fdba74';
+      ctx.fillText('띠리리리링~ 빙고 추첨 중!', cxMid, summaryY);
+    } else {
+      ctx.font = '600 11px "Segoe UI", sans-serif';
       ctx.fillStyle = '#94a3b8';
-      ctx.fillText(meta.desc, 42, ry + 12);
-    });
+      ctx.fillText('생존 · 공격 · 처치 · 보석으로 충전', cxMid, summaryY);
+    }
 
     ctx.restore();
   }

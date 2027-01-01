@@ -1,6 +1,6 @@
 export const GAME_WIDTH = 1280;
 export const GAME_HEIGHT = 720;
-export const SIDEBAR_WIDTH = 220;
+export const SIDEBAR_WIDTH = 244;
 export const PLAYFIELD_LEFT = SIDEBAR_WIDTH;
 export const PLAYFIELD_WIDTH = GAME_WIDTH - SIDEBAR_WIDTH;
 export const FIXED_DT = 1 / 60;

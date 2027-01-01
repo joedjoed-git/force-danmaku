@@ -444,6 +444,98 @@ body.touch-mode #game-canvas {
   background: rgba(14, 165, 233, 0.25);
 }
 
+/* Foldable Chrono Slot Symbol & Ability Guide at Bottom of Left Sidebar */
+.slot-fold-wrap {
+  position: absolute;
+  left: 0.9%;
+  bottom: 1.2%;
+  width: 17.2%;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.slot-fold-btn {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(10, 15, 30, 0.9);
+  color: #7dd3fc;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+
+.slot-fold-btn:hover {
+  border-color: #fde047;
+  color: #fef08a;
+  background: rgba(30, 41, 59, 0.95);
+}
+
+.slot-fold-panel {
+  padding: 10px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(56, 189, 248, 0.65);
+  background: rgba(8, 13, 28, 0.96);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  backdrop-filter: blur(6px);
+}
+
+.slot-fold-title {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fde047;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid rgba(100, 116, 139, 0.35);
+  padding-bottom: 4px;
+}
+
+.slot-fold-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.slot-fold-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.82);
+}
+
+.slot-fold-icon {
+  width: 18px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.slot-fold-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.slot-fold-name {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.slot-fold-desc {
+  font-size: 9.5px;
+  color: #94a3b8;
+}
+
 .fe-overlay {
   position: absolute;
   inset: 0;

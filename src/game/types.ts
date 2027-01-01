@@ -332,6 +332,14 @@ export interface GameState {
   pageBannerTimer: number;
   pageBannerTitle: string;
   pageBannerSub: string;
+  pageGraceTimer: number; // Calm transition breath before next Page's monsters start spawning
+  bgBlendFromStage: number; // Previous stage number for smooth crossfade
+  bgBlendProgress: number; // 0..1 crossfade blend ratio (1 = fully blended)
+  slotNotifyTimer: number; // In-game Chrono Slot activation toast timer
+  slotNotifyBadge: string;
+  slotNotifyTitle: string;
+  slotNotifyDesc: string;
+  slotNotifyColor: string;
   bossSpawned: boolean;
   bossDeathSeq: BossDeathSeq | null;
   playerDeathSeq: PlayerDeathSeq | null;

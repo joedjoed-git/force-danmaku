@@ -13,7 +13,7 @@ import {
 import { getStageHpMultiplier } from './game/stage';
 import { InputState, WitchId } from './game/types';
 import { FIXED_DT } from './game/constants';
-import { GameEngine } from './game/engine';
+import { GameEngine, SLOT_SYMBOL_META, SLOT_SYMBOLS } from './game/engine';
 import { InputManager } from './game/input';
 import { GameRenderer } from './render/renderer';
 
@@ -48,6 +48,32 @@ const uiEnding = document.getElementById('ui-ending')!;
 const uiEndingStats = document.getElementById('ui-ending-stats')!;
 const uiEndingReward = document.getElementById('ui-ending-reward')!;
 const btnInGameMenu = document.getElementById('btn-ingame-menu')!;
+const slotFoldWrap = document.getElementById('slot-fold-wrap')!;
+const slotFoldPanel = document.getElementById('slot-fold-panel')!;
+const slotFoldList = document.getElementById('slot-fold-list')!;
+const btnSlotFold = document.getElementById('btn-slot-fold')!;
+
+let slotFoldOpen = false;
+slotFoldList.innerHTML = SLOT_SYMBOLS.map((sym) => {
+  const m = SLOT_SYMBOL_META[sym];
+  return `
+    <div class="slot-fold-row">
+      <span class="slot-fold-icon" style="color:${m.color}">${m.icon}</span>
+      <div class="slot-fold-text">
+        <span class="slot-fold-name">${m.title}</span>
+        <span class="slot-fold-desc">${m.desc}</span>
+      </div>
+    </div>
+  `;
+}).join('');
+
+btnSlotFold.addEventListener('click', (e) => {
+  e.stopPropagation();
+  slotFoldOpen = !slotFoldOpen;
+  slotFoldPanel.classList.toggle('hidden', !slotFoldOpen);
+  btnSlotFold.textContent = slotFoldOpen ? '▼ 능력 설명 접기' : '▲ 능력 설명 펼치기';
+  btnSlotFold.blur();
+});
 
 const optVolume = document.getElementById('opt-volume') as HTMLInputElement;
 const optVolumeVal = document.getElementById('opt-volume-val')!;
@@ -620,6 +646,7 @@ function syncFrontEndUI(): void {
   uiGameOver.classList.toggle('hidden', mode !== 'gameover' || activeSubScreen !== 'none');
   uiEnding.classList.toggle('hidden', mode !== 'clear' || activeSubScreen !== 'none');
   btnInGameMenu.classList.toggle('hidden', mode !== 'playing');
+  slotFoldWrap.classList.toggle('hidden', mode !== 'playing');
 
   if (mode === 'title') {
     syncMetaTitleBar();

@@ -220,6 +220,14 @@ export function createInitialState(
     pageBannerTimer: 0,
     pageBannerTitle: '',
     pageBannerSub: '',
+    pageGraceTimer: 0,
+    bgBlendFromStage: 1,
+    bgBlendProgress: 1,
+    slotNotifyTimer: 0,
+    slotNotifyBadge: '',
+    slotNotifyTitle: '',
+    slotNotifyDesc: '',
+    slotNotifyColor: '#fde047',
     bossSpawned: false,
     bossDeathSeq: null,
     playerDeathSeq: null,
@@ -571,9 +579,21 @@ export class GameEngine {
       return;
     }
 
-    s.stageTime += dt;
+    // Advance stageTime only after calm Page transition breath finishes!
+    if (s.pageGraceTimer > 0) {
+      s.pageGraceTimer = Math.max(0, s.pageGraceTimer - dt);
+    } else {
+      s.stageTime += dt;
+    }
     s.scrollX += 140 * dt;
 
+    if (s.bgBlendProgress < 1) {
+      // Smooth 3.2s crossfade between previous Page background and new Page background
+      s.bgBlendProgress = Math.min(1, s.bgBlendProgress + dt / 3.2);
+    }
+    if (s.slotNotifyTimer > 0) {
+      s.slotNotifyTimer = Math.max(0, s.slotNotifyTimer - dt);
+    }
     if (s.warningTimer > 0) {
       s.warningTimer = Math.max(0, s.warningTimer - dt);
     }
@@ -1866,14 +1886,19 @@ export class GameEngine {
   private advanceToNextPage(): void {
     const s = this.state;
     const p = s.player;
+    const prevStage = s.stageNumber;
+    s.bgBlendFromStage = prevStage;
+    s.bgBlendProgress = 0; // Start smooth 3.2s background crossfade!
     s.stageNumber += 1;
     s.stageTime = 0;
     s.stageEventIndex = 0;
     s.bossSpawned = false;
     s.warningTimer = 0;
     s.enemyBullets.length = 0;
-    p.invulnTimer = Math.max(p.invulnTimer, 1.6);
-    s.pageBannerTimer = 2.6;
+    p.invulnTimer = Math.max(p.invulnTimer, 2.2);
+    // Extended 3.5s calm breathing pause between pages while the world blends into the next Page!
+    s.pageGraceTimer = 3.5;
+    s.pageBannerTimer = 3.5;
     s.pageBannerTitle = `PAGE ${s.stageNumber}`;
     s.pageBannerSub = getPageSubtitle(s.stageNumber);
     this.sound.upgradeSelect();
@@ -2452,14 +2477,17 @@ export class GameEngine {
             );
           }
 
-          const titles = uniqueBuffs.map((b) => SLOT_SYMBOL_META[b].title).join(' + ');
-          const prefix = lines.length >= 2 ? `★★ ${lines.length}LINE BINGO! ` : '★ BINGO! ';
-          this.addFloatingText(
-            PLAYFIELD_LEFT + PLAYFIELD_WIDTH * 0.5,
-            GAME_HEIGHT * 0.25,
-            isBombOnly ? `${prefix}${titles} ★` : `${prefix}${titles} (${slot.buffDuration}s) ★`,
-            isSeven ? '#f0abfc' : '#fde047',
-          );
+          const titles = uniqueBuffs.map((b) => `${SLOT_SYMBOL_META[b].icon} ${SLOT_SYMBOL_META[b].title}`).join('  +  ');
+          const descs = uniqueBuffs.map((b) => SLOT_SYMBOL_META[b].desc).join(' · ');
+          const badge =
+            lines.length >= 2
+              ? `★★ ${lines.length}-LINE BINGO! (${slot.buffDuration.toFixed(0)}s) ★★`
+              : `★ CHRONO SLOT BINGO! (${slot.buffDuration.toFixed(0)}s) ★`;
+          s.slotNotifyTimer = 3.0;
+          s.slotNotifyBadge = badge;
+          s.slotNotifyTitle = titles;
+          s.slotNotifyDesc = descs;
+          s.slotNotifyColor = isSeven ? '#e879f9' : SLOT_SYMBOL_META[uniqueBuffs[0]].color;
         } else {
           slot.phase = 'charging';
           slot.gauge = 0;

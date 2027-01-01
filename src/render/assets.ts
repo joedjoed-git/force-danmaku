@@ -1,5 +1,8 @@
 export interface PixelAssets {
   playerWitch: HTMLImageElement | null;
+  witchPortraitHealthy: HTMLImageElement | null;
+  witchPortraitDamaged: HTMLImageElement | null;
+  witchPortraitHit: HTMLImageElement | null;
   bossWolfP1: HTMLImageElement | null;
   bossWolfP2: HTMLImageElement | null;
   bossBatP1: HTMLImageElement | null;
@@ -34,6 +37,9 @@ function loadImage(src: string, onLoad: (img: HTMLImageElement) => void): void {
 export class AssetStore {
   public assets: PixelAssets = {
     playerWitch: null,
+    witchPortraitHealthy: null,
+    witchPortraitDamaged: null,
+    witchPortraitHit: null,
     bossWolfP1: null,
     bossWolfP2: null,
     bossBatP1: null,
@@ -48,6 +54,9 @@ export class AssetStore {
 
   constructor() {
     loadImage('./assets/sprites/player_witch.png', (img) => (this.assets.playerWitch = img));
+    loadImage('./assets/portraits/witch_portrait_healthy.png', (img) => (this.assets.witchPortraitHealthy = img));
+    loadImage('./assets/portraits/witch_portrait_damaged.png', (img) => (this.assets.witchPortraitDamaged = img));
+    loadImage('./assets/portraits/witch_portrait_hit.png', (img) => (this.assets.witchPortraitHit = img));
     loadImage('./assets/sprites/boss_wolf_p1.png', (img) => (this.assets.bossWolfP1 = img));
     loadImage('./assets/sprites/boss_wolf_p2.png', (img) => (this.assets.bossWolfP2 = img));
     loadImage('./assets/sprites/boss_bat_p1.png', (img) => (this.assets.bossBatP1 = img));
