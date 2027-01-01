@@ -1290,11 +1290,11 @@ export class GameRenderer {
     ctx.fillText(`LIFE  ${'◆ '.repeat(Math.max(0, p.lives)).trim() || '—'}`, GAME_WIDTH - 22, 48);
 
     if (state.force.active) {
-      ctx.fillStyle = state.force.hp <= Math.ceil(state.force.maxHp * 0.25) ? '#fda4af' : '#fbbf24';
-      ctx.fillText(`SHIELD HP ${state.force.hp}/${state.force.maxHp}`, GAME_WIDTH - 22, 70);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText(`SHIELD: AEGIS ACTIVE (∞ · ${state.slot.buffTimer.toFixed(1)}s)`, GAME_WIDTH - 22, 70);
     } else {
       ctx.fillStyle = '#64748b';
-      ctx.fillText('SHIELD: NONE (AEGIS 빙고로 획득)', GAME_WIDTH - 22, 70);
+      ctx.fillText('SHIELD: NONE (AEGIS 빙고 시 유지)', GAME_WIDTH - 22, 70);
     }
 
     // Live Run Coins earned indicator
@@ -1312,7 +1312,7 @@ export class GameRenderer {
       witchLabel = `B 마녀 (벨라) · 직선 ${g.straight}발 + 유도레이저 ${g.lasers}줄기`;
       witchAccent = '#38bdf8';
     } else if (p.witchId === 'witch_c') {
-      witchLabel = `C 마녀 (루나) · 마력 유도탄 Lv.${p.upgrades.multishot}`;
+      witchLabel = `C 마녀 (루나) · 쌍둥이 파동탄 Lv.${p.upgrades.multishot}`;
       witchAccent = '#c084fc';
     } else if (p.witchId === 'witch_d') {
       witchLabel = `D 마녀 (노바) · 관통 마력포 Lv.${p.upgrades.multishot}`;

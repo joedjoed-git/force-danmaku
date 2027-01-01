@@ -69,8 +69,8 @@ export const SLOT_SYMBOL_META: Record<
   aegis: {
     icon: '🛡',
     short: 'AEGIS',
-    title: '시간 감속·방어',
-    desc: '쉴드 완충 + 적 탄막 38% 감속',
+    title: '무제한 쉴드·감속',
+    desc: '지속 중 무한 쉴드 + 탄막 38% 감속',
     color: '#38bdf8',
     bg: 'rgba(56, 189, 248, 0.24)',
   },
@@ -469,7 +469,8 @@ export class GameEngine {
   private grantRunCoins(baseAmount: number): void {
     const greedLv = this.meta.accountUpgrades.coinGreed ?? 0;
     const mult = 1 + greedLv * 0.2;
-    this.state.runCoins += Math.max(1, Math.round(baseAmount * mult));
+    // Lowered to 30% of original rate (exact fractional accumulation) for meaningful long-term progression!
+    this.state.runCoins += baseAmount * 0.3 * mult;
   }
 
   private getMetaDamageMultiplier(): number {
@@ -856,24 +857,25 @@ export class GameEngine {
         });
       }
     } else if (p.witchId === 'witch_c') {
-      // Witch C (Luna): Violet Arcane Homing Orbs curving automatically onto enemies!
-      const count = Math.max(1, Math.min(14, Math.ceil((lv + bonusShots) * 0.75)));
-      const homingSpeed = 760;
-      const spread = Math.min(1.4, 0.22 * (count - 1));
+      // Witch C (Luna): Non-homing Twin Wave Spiral firing in crisscrossing arcs along player's Aim!
+      const count = Math.max(2, Math.min(16, lv + bonusShots + 1));
+      const waveSpeed = 980;
+      const tPhase = this.state.stageTime * 14;
       for (let i = 0; i < count; i++) {
-        const t = count === 1 ? 0 : i / (count - 1) - 0.5;
-        const angle = a + t * spread;
+        const side = i % 2 === 0 ? 1 : -1;
+        const pairIdx = Math.floor(i / 2);
+        const lateralOffset = side * (8 + pairIdx * 7) * Math.sin(tPhase + pairIdx * 0.9);
+        const angleSpread = side * (0.04 + pairIdx * 0.035) * Math.cos(tPhase + pairIdx * 0.7);
+        const angle = a + angleSpread;
         bullets.push({
-          x: muzzleX,
-          y: muzzleY,
-          vx: Math.cos(angle) * homingSpeed,
-          vy: Math.sin(angle) * homingSpeed,
+          x: muzzleX + perpX * lateralOffset,
+          y: muzzleY + perpY * lateralOffset,
+          vx: Math.cos(angle) * waveSpeed,
+          vy: Math.sin(angle) * waveSpeed,
           radius: radius + 1,
-          damage: 11.5 * dmgMult,
+          damage: 10.5 * dmgMult,
           color: hasPower ? '#fde047' : '#c084fc',
           fromForce: false,
-          homing: true,
-          homingTurnRate: 7.8,
         });
       }
     } else if (p.witchId === 'witch_d') {
@@ -982,13 +984,15 @@ export class GameEngine {
               '#fbbf24',
             );
           } else if (item.kind === 'gem' || p.upgrades.multishot >= this.balance.maxMultishot) {
-            // GEM gives huge +35% Chrono Slot charge + Gold Coins + Score!
+            // GEM gives huge +35% Chrono Slot charge + Gold Coins (30% rate) + Score!
             this.addSlotGauge(35);
+            const greedMult = 1 + (this.meta.accountUpgrades.coinGreed ?? 0) * 0.2;
             this.grantRunCoins(12);
+            const displayCoins = Math.max(1, Math.round(12 * 0.3 * greedMult));
             const bonus = this.balance.gemBonusScore;
             s.score += bonus;
             this.spawnBurst(item.x, item.y, '#fbbf24', 18, 220);
-            this.addFloatingText(p.x, p.y - 34, `GEM +12🪙 · SLOT +35%!`, '#fde047');
+            this.addFloatingText(p.x, p.y - 34, `GEM +${displayCoins}🪙 · SLOT +35%!`, '#fde047');
           } else {
             this.addSlotGauge(15);
             p.upgrades.multishot += 1;
@@ -1027,23 +1031,13 @@ export class GameEngine {
       if (drone.fireCooldown <= 0) {
         drone.fireCooldown = this.hasSlotBuff('drone') ? 0.18 : 0.36;
 
-        let targetAngle = p.aimAngle;
-        let bestDistSq = Infinity;
-        for (const e of s.enemies) {
-          if (e.x > GAME_WIDTH + 20) continue;
-          const dx = e.x - drone.x;
-          const dy = e.y - drone.y;
-          const dSq = dx * dx + dy * dy;
-          if (dSq < bestDistSq) {
-            bestDistSq = dSq;
-            targetAngle = Math.atan2(dy, dx);
-          }
-        }
+        // Drones fire straight along player's aim angle (no auto-tracking projectiles!)
+        const targetAngle = p.aimAngle;
 
-      const dmgMult =
-        (this.hasSlotBuff('power') ? 1.8 : this.hasSlotBuff('seven') ? 1.6 : 1) *
-        this.getMetaDamageMultiplier();
-      const spd = 980;
+        const dmgMult =
+          (this.hasSlotBuff('power') ? 1.8 : this.hasSlotBuff('seven') ? 1.6 : 1) *
+          this.getMetaDamageMultiplier();
+        const spd = 980;
         s.playerBullets.push({
           x: drone.x,
           y: drone.y,
@@ -1338,37 +1332,9 @@ export class GameEngine {
     const s = this.state;
     const next = [];
     for (const b of s.playerBullets) {
-      // Witch B's Homing Missiles smoothly steer toward nearest enemy on screen!
-      if (b.homing && s.enemies.length > 0) {
-        let nearest: Enemy | null = null;
-        let bestDistSq = Infinity;
-        for (const e of s.enemies) {
-          if (e.x > GAME_WIDTH + 30 || e.x < -30) continue;
-          const dx = e.x - b.x;
-          const dy = e.y - b.y;
-          const dSq = dx * dx + dy * dy;
-          if (dSq < bestDistSq) {
-            bestDistSq = dSq;
-            nearest = e;
-          }
-        }
-        if (nearest) {
-          const speed = Math.hypot(b.vx, b.vy) || 680;
-          const curAng = Math.atan2(b.vy, b.vx);
-          const targetAng = Math.atan2(nearest.y - b.y, nearest.x - b.x);
-          let diff = targetAng - curAng;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          const maxTurn = (b.homingTurnRate ?? 7.5) * dt;
-          const newAng = curAng + Math.max(-maxTurn, Math.min(maxTurn, diff));
-          b.vx = Math.cos(newAng) * speed;
-          b.vy = Math.sin(newAng) * speed;
-        }
-      }
-
       b.x += b.vx * dt;
       b.y += b.vy * dt;
-      if (b.x < -40 || b.x > GAME_WIDTH + 40 || b.y < -40 || b.y > GAME_HEIGHT + 40) {
+      if (b.x < PLAYFIELD_LEFT - 40 || b.x > GAME_WIDTH + 40 || b.y < -40 || b.y > GAME_HEIGHT + 40) {
         continue;
       }
 
@@ -1919,7 +1885,9 @@ export class GameEngine {
       this.grantRunCoins(35);
       return false;
     }
-    p.upgrades.drones += 1;
+    // First DRONE bingo immediately grants 2 drones for strong feel; subsequent bingos add +1 (up to 6)!
+    const addCount = p.upgrades.drones === 0 ? 2 : 1;
+    p.upgrades.drones = Math.min(maxDrones, p.upgrades.drones + addCount);
     const total = p.upgrades.drones;
     const baseAngle = s.drones.length > 0 ? s.drones[0].angle : 0;
     s.drones = [];
@@ -1993,7 +1961,7 @@ export class GameEngine {
         continue;
       }
 
-      // 1) HP-based Shield physical bullet block (decrements HP on each hit; breaks at 0!)
+      // 1) Chrono Slot AEGIS Timed Unlimited Shield (blocks unlimited bullets until buff expires!)
       if (f.active) {
         const fdx = b.x - f.x;
         const fdy = b.y - f.y;
@@ -2001,16 +1969,9 @@ export class GameEngine {
         if (fdx * fdx + fdy * fdy <= fr * fr) {
           f.hitFlash = 0.08;
           f.blockedCount += 1;
-          f.hp -= 1;
           s.score += 30;
           this.sound.forceBlock();
           this.spawnSpark(b.x, b.y, COLORS.forceCore, 3);
-          if (f.hp <= 0) {
-            f.active = false;
-            f.hp = 0;
-            this.spawnBurst(f.x, f.y, COLORS.forceCore, 18, 220);
-            this.addFloatingText(f.x, f.y - 24, 'SHIELD BROKEN!', '#f43f5e');
-          }
           continue;
         }
       }
@@ -2467,8 +2428,8 @@ export class GameEngine {
               f.y = s.player.y;
             }
             f.active = true;
-            f.maxHp = Math.max(1, this.balance.shieldMaxHp);
-            f.hp = f.maxHp;
+            f.maxHp = 999;
+            f.hp = 999;
           }
           if (uniqueBuffs.includes('drone')) {
             const added = this.addOrbitDrone();
@@ -2523,6 +2484,12 @@ export class GameEngine {
 
       slot.buffTimer -= dt;
       if (slot.buffTimer <= 0) {
+        // Expire timed AEGIS unlimited shield cleanly when Chrono Slot buff ends!
+        if (s.force.active) {
+          this.spawnBurst(s.force.x, s.force.y, COLORS.forceCore, 14, 180);
+          s.force.active = false;
+          s.force.hp = 0;
+        }
         slot.buffTimer = 0;
         slot.phase = 'charging';
         slot.gauge = 0;
