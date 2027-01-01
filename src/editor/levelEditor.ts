@@ -1,4 +1,9 @@
-import { BalanceConfig, computeBossBulletCount } from '../game/balanceData';
+import {
+  BalanceConfig,
+  computeBossBulletCount,
+  computePressureBulletSpeedScale,
+  computePressureCadenceScale,
+} from '../game/balanceData';
 import { COLORS, GAME_HEIGHT, GAME_WIDTH } from '../game/constants';
 import { MonsterDef } from '../game/monsterData';
 import { evaluatePathAtFrame, MonsterPatternBank } from '../game/patternData';
@@ -197,6 +202,7 @@ export class LevelEditor {
           <div class="pe-timeline">
             <button id="le-tl-play" class="pe-btn pe-btn-sm" type="button">⏸ 일시정지</button>
             <button id="le-tl-zero" class="pe-btn pe-btn-sm" type="button">⏮ 0.0s</button>
+            <button id="le-tl-rush" class="pe-btn pe-btn-sm" style="border-color:#fb7185;color:#fda4af" type="button">⚡ 러시</button>
             <button id="le-tl-prev" class="pe-btn pe-btn-sm" type="button">◀ -0.5s</button>
             <button id="le-tl-next" class="pe-btn pe-btn-sm" type="button">+0.5s ▶</button>
             <select id="le-tl-speed" class="pe-select pe-select-sm">
@@ -250,6 +256,11 @@ export class LevelEditor {
 
     q<HTMLButtonElement>('#le-btn-balance').addEventListener('click', () => {
       this.onOpenBalance();
+    });
+
+    q<HTMLButtonElement>('#le-tl-rush')?.addEventListener('click', () => {
+      const target = Math.min(this.getStage().durationSec, this.balance.rushStartSec);
+      this.resetSimulationTo(target);
     });
 
     q<HTMLButtonElement>('#le-btn-reset').addEventListener('click', () => {
@@ -901,7 +912,15 @@ export class LevelEditor {
             }
           }
           e.patternFrame += 1;
-          if (e.patternFrame >= Math.max(15, pat.loopFrames)) {
+          const simBossActive = this.simEnemies.some((en) => en.role === 'boss');
+          const cadenceScale = computePressureCadenceScale(
+            this.balance,
+            st.stageNumber,
+            this.playTime,
+            simBossActive,
+          );
+          const effectiveLoop = Math.max(18, Math.round(Math.max(15, pat.loopFrames) / cadenceScale));
+          if (e.patternFrame >= effectiveLoop) {
             e.patternFrame = 0;
             e.activePatternIdx = (e.activePatternIdx + 1) % activeList.length;
           }
@@ -911,18 +930,26 @@ export class LevelEditor {
     }
     this.simEnemies = nextEnemies;
 
+    const simBossActive = this.simEnemies.some((en) => en.role === 'boss');
+    const pressureSpd = computePressureBulletSpeedScale(
+      this.balance,
+      st.stageNumber,
+      this.playTime,
+      simBossActive,
+    );
+    const velMult = pressureSpd / Math.max(0.1, this.balance.enemyBulletSpeedScale);
     const nextBullets: EnemyBullet[] = [];
     for (const b of this.simBullets) {
       if (b.pathMotion) {
-        b.pathMotion.localFrame += this.balance.enemyBulletSpeedScale;
+        b.pathMotion.localFrame += pressureSpd;
         const pos = evaluatePathAtFrame(b.pathMotion.keyframes, b.pathMotion.localFrame, b.pathMotion.rotationRad);
         if (pos) {
           b.x = b.pathMotion.originX + pos.dx;
           b.y = b.pathMotion.originY + pos.dy;
         }
       } else {
-        b.x += b.vx * dt;
-        b.y += b.vy * dt;
+        b.x += b.vx * dt * velMult;
+        b.y += b.vy * dt * velMult;
       }
       const margin = Math.round(b.radius * 2) + 24;
       if (b.x < -margin || b.x > GAME_WIDTH + margin || b.y < -margin || b.y > GAME_HEIGHT + margin) continue;
@@ -980,6 +1007,33 @@ export class LevelEditor {
       ctx.lineTo(CANVAS_W, y);
     }
     ctx.stroke();
+
+    // Live Escalation & Final Rush Zone HUD in Level Editor Preview!
+    const st = this.getStage();
+    const simBossActive = this.simEnemies.some((en) => en.role === 'boss');
+    const isRush = this.playTime >= this.balance.rushStartSec && !simBossActive;
+    const spdScale = computePressureBulletSpeedScale(this.balance, st.stageNumber, this.playTime, simBossActive);
+    const cadScale = computePressureCadenceScale(this.balance, st.stageNumber, this.playTime, simBossActive);
+
+    if (isRush) {
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.09)';
+      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    }
+
+    ctx.save();
+    ctx.fillStyle = isRush ? 'rgba(136, 19, 55, 0.85)' : 'rgba(15, 23, 42, 0.82)';
+    ctx.strokeStyle = isRush ? '#fb7185' : '#334155';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(14, 12, isRush ? 430 : 300, 28);
+    ctx.strokeRect(14, 12, isRush ? 430 : 300, 28);
+    ctx.font = '700 12px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = isRush ? '#fda4af' : '#38bdf8';
+    ctx.textAlign = 'left';
+    const hudText = isRush
+      ? `⚠ FINAL RUSH! · 탄속 ×${spdScale.toFixed(2)} · 발사주기 ×${cadScale.toFixed(2)}`
+      : `PRESSURE · 탄속 ×${spdScale.toFixed(2)} · 발사주기 ×${cadScale.toFixed(2)}`;
+    ctx.fillText(hudText, 24, 30);
+    ctx.restore();
 
     // Mock player position indicator on left
     ctx.save();

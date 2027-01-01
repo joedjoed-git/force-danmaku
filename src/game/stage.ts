@@ -31,7 +31,7 @@ export interface StageDef {
   events: StageSpawnEvent[];
 }
 
-const STAGE_STORAGE_KEY = 'force_danmaku_stages_v7';
+const STAGE_STORAGE_KEY = 'force_danmaku_stages_v8';
 
 export function makeEventId(): string {
   return `ev_${Math.random().toString(36).slice(2, 8)}`;
@@ -149,7 +149,7 @@ export function createDefaultStages(): StageDef[] {
     {
       stageNumber: 1,
       name: `PHASE ${toRomanNumeral(1)} — 위 세계의 마을 (보스 P1~2)`,
-      durationSec: 340,
+      durationSec: 170,
       events: buildExtendedPageEvents(
         [
           ev(1.4, 'drone', 200, 2, 48, [1]),
@@ -169,7 +169,7 @@ export function createDefaultStages(): StageDef[] {
     {
       stageNumber: 2,
       name: `PHASE ${toRomanNumeral(2)} — 아래 세계의 마을 (보스 P1~3)`,
-      durationSec: 340,
+      durationSec: 170,
       events: buildExtendedPageEvents(
         [
           ev(1.2, 'drone', 180, 3, 44, [1]),
@@ -190,7 +190,7 @@ export function createDefaultStages(): StageDef[] {
     {
       stageNumber: 3,
       name: `PHASE ${toRomanNumeral(3)} — 어두운 밤 하늘 (보스 P1~4)`,
-      durationSec: 345,
+      durationSec: 170,
       events: buildExtendedPageEvents(
         [
           ev(1.2, 'gunship', 240, 1, 0, [1, 2]),
@@ -212,7 +212,7 @@ export function createDefaultStages(): StageDef[] {
     {
       stageNumber: 4,
       name: `PHASE ${toRomanNumeral(4)} — 충돌 직전의 두 세계`,
-      durationSec: 345,
+      durationSec: 170,
       events: buildExtendedPageEvents(
         [
           ev(1.0, 'cruiser', 240, 1, 0, [1, 2]),
@@ -236,7 +236,7 @@ export function createDefaultStages(): StageDef[] {
     {
       stageNumber: 5,
       name: `PHASE ${toRomanNumeral(5)} — 익스트림 코어`,
-      durationSec: 345,
+      durationSec: 170,
       events: buildExtendedPageEvents(
         [
           ev(1.0, 'cruiser', 200, 1, 0, [1, 2]),
@@ -259,7 +259,7 @@ export function createDefaultStages(): StageDef[] {
     {
       stageNumber: 6,
       name: `PHASE ${toRomanNumeral(6)} — 밤의 황동 회랑`,
-      durationSec: 345,
+      durationSec: 170,
       events: buildExtendedPageEvents(
         [
           ev(1.0, 'gunship', 200, 1, 0, [1, 2]),
@@ -281,7 +281,7 @@ export function createDefaultStages(): StageDef[] {
     {
       stageNumber: 7,
       name: `PHASE ${toRomanNumeral(7)} — 붉은 황혼의 경계`,
-      durationSec: 345,
+      durationSec: 170,
       events: buildExtendedPageEvents(
         [
           ev(1.0, 'cruiser', 360, 1, 0, [1, 2]),
@@ -304,7 +304,7 @@ export function createDefaultStages(): StageDef[] {
     {
       stageNumber: 8,
       name: `PHASE ${toRomanNumeral(8)} — 심야의 마녀 함대`,
-      durationSec: 345,
+      durationSec: 170,
       events: buildExtendedPageEvents(
         [
           ev(1.0, 'cruiser', 200, 1, 0, [1, 2]),
@@ -327,7 +327,7 @@ export function createDefaultStages(): StageDef[] {
     {
       stageNumber: 9,
       name: `PHASE ${toRomanNumeral(9)} — 붕괴 직전의 중간계`,
-      durationSec: 345,
+      durationSec: 170,
       events: buildExtendedPageEvents(
         [
           ev(1.0, 'gunship', 160, 1, 0, [1, 2]),

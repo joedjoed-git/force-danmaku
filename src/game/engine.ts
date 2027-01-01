@@ -1,5 +1,11 @@
 import { SoundEngine } from './audio';
-import { BalanceConfig, computeBossBulletCount, loadBalance } from './balanceData';
+import {
+  BalanceConfig,
+  computeBossBulletCount,
+  computePressureBulletSpeedScale,
+  computePressureCadenceScale,
+  loadBalance,
+} from './balanceData';
 import {
   COLORS,
   FORCE_CONFIG,
@@ -557,19 +563,21 @@ export class GameEngine {
   }
 
   private getPressureBulletSpeedScale(): number {
-    const s = this.state;
-    const phaseProg = Math.min(1, s.stageTime / 142);
-    const stageBoost = Math.min(0.42, (s.stageNumber - 1) * 0.08);
-    const rushBoost = s.stageTime >= 108 && !s.bossSpawned ? 0.14 : 0;
-    return this.balance.enemyBulletSpeedScale * (1 + phaseProg * 0.18 + stageBoost + rushBoost);
+    return computePressureBulletSpeedScale(
+      this.balance,
+      this.state.stageNumber,
+      this.state.stageTime,
+      this.state.bossSpawned,
+    );
   }
 
   private getPressureCadenceScale(): number {
-    const s = this.state;
-    const phaseProg = Math.min(1, s.stageTime / 142);
-    const stageBoost = Math.min(0.35, (s.stageNumber - 1) * 0.07);
-    const rushBoost = s.stageTime >= 108 && !s.bossSpawned ? 0.14 : 0;
-    return 1 + phaseProg * 0.22 + stageBoost + rushBoost;
+    return computePressureCadenceScale(
+      this.balance,
+      this.state.stageNumber,
+      this.state.stageTime,
+      this.state.bossSpawned,
+    );
   }
 
   private grantRunCoins(baseAmount: number): void {
@@ -689,8 +697,8 @@ export class GameEngine {
       s.pageGraceTimer = Math.max(0, s.pageGraceTimer - dt);
     } else {
       s.stageTime += dt;
-      // Trigger dramatic Final 30s Rush alert before Boss!
-      if (!this.rushNotified && !s.bossSpawned && s.stageTime >= 108) {
+      // Trigger dramatic Final Rush alert before Boss (configurable via BalanceModal!)
+      if (!this.rushNotified && !s.bossSpawned && s.stageTime >= this.balance.rushStartSec) {
         this.rushNotified = true;
         this.sound.warning();
         this.addFloatingText(

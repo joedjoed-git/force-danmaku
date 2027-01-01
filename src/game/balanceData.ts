@@ -23,9 +23,17 @@ export interface BalanceConfig {
   bombGainNormal: number;
   bombGainElite: number;
   bombGainBoss: number;
+  // Escalating Pressure & Final Rush parameters
+  rushStartSec: number; // Seconds into Phase when Final Rush starts (default 108)
+  phaseBulletSpeedRamp: number; // +bullet speed across 0%->100% of a Phase (default 0.18)
+  stageBulletSpeedRamp: number; // +bullet speed per Phase number (default 0.08)
+  rushSpeedBoost: number; // Extra bullet speed boost during Final Rush (default 0.14)
+  phaseCadenceRamp: number; // +enemy fire cadence across 0%->100% of a Phase (default 0.22)
+  stageCadenceRamp: number; // +enemy fire cadence per Phase number (default 0.07)
+  rushCadenceBoost: number; // Extra fire cadence boost during Final Rush (default 0.14)
 }
 
-const BALANCE_STORAGE_KEY = 'force_danmaku_balance_v13';
+const BALANCE_STORAGE_KEY = 'force_danmaku_balance_v14';
 
 export function createDefaultBalance(): BalanceConfig {
   return {
@@ -51,6 +59,13 @@ export function createDefaultBalance(): BalanceConfig {
     bombGainNormal: 2.4,
     bombGainElite: 6.0,
     bombGainBoss: 14.0,
+    rushStartSec: 108,
+    phaseBulletSpeedRamp: 0.18,
+    stageBulletSpeedRamp: 0.08,
+    rushSpeedBoost: 0.14,
+    phaseCadenceRamp: 0.22,
+    stageCadenceRamp: 0.07,
+    rushCadenceBoost: 0.14,
   };
 }
 
@@ -105,4 +120,30 @@ export function computeBossBulletCount(
   const boost = 1 + (stageNumber - 1) * cfg.bossBulletBoostPerStage;
   const boosted = Math.round(count * boost);
   return Math.min(36, Math.max(count + (stageNumber - 1), boosted));
+}
+
+export function computePressureBulletSpeedScale(
+  cfg: BalanceConfig,
+  stageNumber: number,
+  stageTime: number,
+  bossSpawned: boolean,
+): number {
+  const phaseEnd = Math.max(40, cfg.rushStartSec + 34);
+  const phaseProg = Math.min(1, Math.max(0, stageTime) / phaseEnd);
+  const stageBoost = Math.min(0.6, Math.max(0, stageNumber - 1) * cfg.stageBulletSpeedRamp);
+  const rushBoost = stageTime >= cfg.rushStartSec && !bossSpawned ? cfg.rushSpeedBoost : 0;
+  return cfg.enemyBulletSpeedScale * (1 + phaseProg * cfg.phaseBulletSpeedRamp + stageBoost + rushBoost);
+}
+
+export function computePressureCadenceScale(
+  cfg: BalanceConfig,
+  stageNumber: number,
+  stageTime: number,
+  bossSpawned: boolean,
+): number {
+  const phaseEnd = Math.max(40, cfg.rushStartSec + 34);
+  const phaseProg = Math.min(1, Math.max(0, stageTime) / phaseEnd);
+  const stageBoost = Math.min(0.55, Math.max(0, stageNumber - 1) * cfg.stageCadenceRamp);
+  const rushBoost = stageTime >= cfg.rushStartSec && !bossSpawned ? cfg.rushCadenceBoost : 0;
+  return 1 + phaseProg * cfg.phaseCadenceRamp + stageBoost + rushBoost;
 }
