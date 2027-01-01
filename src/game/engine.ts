@@ -1,6 +1,16 @@
 import { SoundEngine } from './audio';
 import { BalanceConfig, computeBossBulletCount, loadBalance } from './balanceData';
-import { COLORS, FORCE_CONFIG, GAME_HEIGHT, GAME_WIDTH, getUpgradeCardRects, PLAYER_CONFIG, PLAYFIELD_LEFT, PLAYFIELD_WIDTH } from './constants';
+import {
+  COLORS,
+  FORCE_CONFIG,
+  GAME_HEIGHT,
+  GAME_WIDTH,
+  getUpgradeCardRects,
+  PLAYER_CONFIG,
+  PLAYFIELD_LEFT,
+  PLAYFIELD_WIDTH,
+  toRomanNumeral,
+} from './constants';
 import {
   ACCOUNT_UPGRADE_DEFS,
   AccountUpgradeId,
@@ -403,7 +413,7 @@ export class GameEngine {
     );
 
     this.state.pageBannerTimer = 2.4;
-    this.state.pageBannerTitle = `PAGE ${this.startStageNumber}`;
+    this.state.pageBannerTitle = `PHASE ${toRomanNumeral(this.startStageNumber)}`;
     this.state.pageBannerSub = getPageSubtitle(this.startStageNumber);
   }
 
@@ -1945,7 +1955,7 @@ export class GameEngine {
     // Extended 3.5s calm breathing pause between pages while the world blends into the next Page!
     s.pageGraceTimer = 3.5;
     s.pageBannerTimer = 3.5;
-    s.pageBannerTitle = `PAGE ${s.stageNumber}`;
+    s.pageBannerTitle = `PHASE ${toRomanNumeral(s.stageNumber)}`;
     s.pageBannerSub = getPageSubtitle(s.stageNumber);
     this.sound.upgradeSelect();
   }

@@ -1,5 +1,5 @@
 import { BalanceConfig, computeRoleHpMultiplier, createDefaultBalance } from './balanceData';
-import { GAME_HEIGHT, GAME_WIDTH } from './constants';
+import { GAME_HEIGHT, GAME_WIDTH, toRomanNumeral } from './constants';
 import { MonsterDef, MonsterRole } from './monsterData';
 import { Enemy } from './types';
 
@@ -31,7 +31,7 @@ export interface StageDef {
   events: StageSpawnEvent[];
 }
 
-const STAGE_STORAGE_KEY = 'force_danmaku_stages_v5';
+const STAGE_STORAGE_KEY = 'force_danmaku_stages_v6';
 
 export function makeEventId(): string {
   return `ev_${Math.random().toString(36).slice(2, 8)}`;
@@ -78,65 +78,59 @@ function warn(time: number): StageSpawnEvent {
 function buildExtendedPageEvents(
   act1: StageSpawnEvent[],
   bossSlots: number[],
-  pageNumber: number,
+  phaseNumber: number,
 ): StageSpawnEvent[] {
-  // Structured 3-Act Wave Rhythm (~2.6x longer pacing: ~76s to Boss, with breathing room between acts!)
+  // 4x Extended Phase Pacing (~296s / ~5 min until Boss arrival):
+  // 10 rhythmic wave blocks (~28.5s each) with alternating mirrored lanes, mid-phase elite surges,
+  // and gentle breathing windows between blocks so Chrono Slot spins shine!
   const events: StageSpawnEvent[] = [];
+  const totalBlocks = 10;
+  const blockStride = 28.5; // 10 * 28.5 = 285s -> brief calm -> Warning at 292s -> Boss at 296s
 
-  // Act 1 (0s ~ 24s): Opening waves — rhythmic warmup & first Chrono Slot charge
-  for (const e of act1) {
-    events.push(e);
-  }
+  for (let b = 0; b < totalBlocks; b++) {
+    const offset = b * blockStride;
+    const mirror = b % 2 === 1;
+    const latePhase = b >= 6;
 
-  // Act 2 (26.5s ~ 50s): Mid-phase escalation — mirrored vertical lanes + extra elites
-  const act2Offset = 26.5;
-  for (const e of act1) {
-    const mirroredY = Math.max(80, Math.min(GAME_HEIGHT - 80, GAME_HEIGHT - e.spawnY));
-    const upgradedSlots =
-      e.monsterId === 'gunship' || e.monsterId === 'cruiser'
-        ? pageNumber >= 2
+    for (const e of act1) {
+      const t = Number((offset + e.time * 1.04).toFixed(1));
+      if (t > 286) continue;
+      const yPos = mirror
+        ? Math.max(80, Math.min(GAME_HEIGHT - 80, GAME_HEIGHT - e.spawnY))
+        : e.spawnY;
+      const upgradedSlots =
+        (e.monsterId === 'gunship' || e.monsterId === 'cruiser') && (phaseNumber >= 2 || b >= 4)
           ? [1, 2]
-          : e.patternSlots
-        : e.patternSlots;
-    events.push({
-      ...e,
-      id: makeEventId(),
-      time: Number((e.time + act2Offset).toFixed(1)),
-      spawnY: mirroredY,
-      spacingY: -e.spacingY,
-      patternSlots: upgradedSlots,
-    });
-  }
-  // Mid-act elite anchor right around 41s for juicy GEM/+SHOT drop
-  events.push(
-    ev(41.0, pageNumber >= 2 ? 'cruiser' : 'gunship', GAME_HEIGHT * 0.5, 1, 0, pageNumber >= 2 ? [1, 2] : [1]),
-  );
+          : e.patternSlots;
+      events.push({
+        ...e,
+        id: makeEventId(),
+        time: t,
+        spawnY: yPos,
+        spacingY: mirror ? -e.spacingY : e.spacingY,
+        count: latePhase && e.monsterId === 'drone' ? e.count + 1 : e.count,
+        patternSlots: upgradedSlots,
+      });
+    }
 
-  // Act 3 (52.5s ~ 72s): Pre-boss climax — tighter combined formations before brief calm
-  const act3Offset = 52.5;
-  const act3Scale = 0.78;
-  for (const e of act1) {
-    const t = Number((act3Offset + e.time * act3Scale).toFixed(1));
-    if (t > 71.5) continue;
-    events.push({
-      ...e,
-      id: makeEventId(),
-      time: t,
-      count: e.monsterId === 'drone' ? e.count + 1 : e.count,
-    });
-  }
-  // Pre-boss twin elite guard at 67.5s
-  if (pageNumber >= 2) {
-    events.push(ev(67.5, 'cruiser', 220, 1, 0, [1, 2]));
-    events.push(ev(67.5, 'cruiser', 500, 1, 0, [1, 2]));
-  } else {
-    events.push(ev(67.5, 'gunship', 240, 1, 0, [1]));
-    events.push(ev(67.5, 'gunship', 480, 1, 0, [1]));
+    // Rhythmic mid-block elite anchor every 2 blocks (~52s, 109s, 166s, 223s, 280s)
+    if (b % 2 === 1) {
+      const eliteTime = Number((offset + 24.0).toFixed(1));
+      if (eliteTime <= 286) {
+        if (b >= 5 || phaseNumber >= 2) {
+          events.push(ev(eliteTime, 'cruiser', 220, 1, 0, [1, 2]));
+          events.push(ev(eliteTime, 'cruiser', 500, 1, 0, [1, 2]));
+        } else {
+          events.push(ev(eliteTime, 'gunship', 240, 1, 0, [1]));
+          events.push(ev(eliteTime, 'gunship', 480, 1, 0, [1]));
+        }
+      }
+    }
   }
 
-  // Brief 2s breathing pause -> Boss Warning (73.5s) -> Boss Arrival (76.0s)
-  events.push(warn(73.5));
-  events.push(ev(76.0, 'boss', GAME_HEIGHT / 2, 1, 0, bossSlots, GAME_WIDTH + 100));
+  // Calm pre-boss breathing window -> Boss Warning (292s) -> Boss Arrival (296s)
+  events.push(warn(292.0));
+  events.push(ev(296.0, 'boss', GAME_HEIGHT / 2, 1, 0, bossSlots, GAME_WIDTH + 100));
 
   events.sort((a, b) => a.time - b.time);
   return events;
@@ -146,8 +140,8 @@ export function createDefaultStages(): StageDef[] {
   return [
     {
       stageNumber: 1,
-      name: 'PAGE 1 — 위 세계의 마을 (보스 P1~2)',
-      durationSec: 92,
+      name: `PHASE ${toRomanNumeral(1)} — 위 세계의 마을 (보스 P1~2)`,
+      durationSec: 340,
       events: buildExtendedPageEvents(
         [
           ev(1.4, 'drone', 200, 2, 48, [1]),
@@ -166,8 +160,8 @@ export function createDefaultStages(): StageDef[] {
     },
     {
       stageNumber: 2,
-      name: 'PAGE 2 — 아래 세계의 마을 (보스 P1~3)',
-      durationSec: 94,
+      name: `PHASE ${toRomanNumeral(2)} — 아래 세계의 마을 (보스 P1~3)`,
+      durationSec: 340,
       events: buildExtendedPageEvents(
         [
           ev(1.2, 'drone', 180, 3, 44, [1]),
@@ -187,8 +181,8 @@ export function createDefaultStages(): StageDef[] {
     },
     {
       stageNumber: 3,
-      name: 'PAGE 3 — 어두운 밤 하늘 (보스 P1~4)',
-      durationSec: 96,
+      name: `PHASE ${toRomanNumeral(3)} — 어두운 밤 하늘 (보스 P1~4)`,
+      durationSec: 345,
       events: buildExtendedPageEvents(
         [
           ev(1.2, 'gunship', 240, 1, 0, [1, 2]),
@@ -209,8 +203,8 @@ export function createDefaultStages(): StageDef[] {
     },
     {
       stageNumber: 4,
-      name: 'PAGE 4 — 충돌 직전의 두 세계',
-      durationSec: 96,
+      name: `PHASE ${toRomanNumeral(4)} — 충돌 직전의 두 세계`,
+      durationSec: 345,
       events: buildExtendedPageEvents(
         [
           ev(1.0, 'cruiser', 240, 1, 0, [1, 2]),
@@ -233,8 +227,8 @@ export function createDefaultStages(): StageDef[] {
     },
     {
       stageNumber: 5,
-      name: 'PAGE 5 — 익스트림 코어',
-      durationSec: 96,
+      name: `PHASE ${toRomanNumeral(5)} — 익스트림 코어`,
+      durationSec: 345,
       events: buildExtendedPageEvents(
         [
           ev(1.0, 'cruiser', 200, 1, 0, [1, 2]),
@@ -256,8 +250,8 @@ export function createDefaultStages(): StageDef[] {
     },
     {
       stageNumber: 6,
-      name: 'PAGE 6 — 밤의 황동 회랑',
-      durationSec: 96,
+      name: `PHASE ${toRomanNumeral(6)} — 밤의 황동 회랑`,
+      durationSec: 345,
       events: buildExtendedPageEvents(
         [
           ev(1.0, 'gunship', 200, 1, 0, [1, 2]),
@@ -278,8 +272,8 @@ export function createDefaultStages(): StageDef[] {
     },
     {
       stageNumber: 7,
-      name: 'PAGE 7 — 붉은 황혼의 경계',
-      durationSec: 96,
+      name: `PHASE ${toRomanNumeral(7)} — 붉은 황혼의 경계`,
+      durationSec: 345,
       events: buildExtendedPageEvents(
         [
           ev(1.0, 'cruiser', 360, 1, 0, [1, 2]),
@@ -301,8 +295,8 @@ export function createDefaultStages(): StageDef[] {
     },
     {
       stageNumber: 8,
-      name: 'PAGE 8 — 심야의 마녀 함대',
-      durationSec: 96,
+      name: `PHASE ${toRomanNumeral(8)} — 심야의 마녀 함대`,
+      durationSec: 345,
       events: buildExtendedPageEvents(
         [
           ev(1.0, 'cruiser', 200, 1, 0, [1, 2]),
@@ -324,8 +318,8 @@ export function createDefaultStages(): StageDef[] {
     },
     {
       stageNumber: 9,
-      name: 'PAGE 9 — 붕괴 직전의 중간계',
-      durationSec: 96,
+      name: `PHASE ${toRomanNumeral(9)} — 붕괴 직전의 중간계`,
+      durationSec: 345,
       events: buildExtendedPageEvents(
         [
           ev(1.0, 'gunship', 160, 1, 0, [1, 2]),
@@ -348,8 +342,8 @@ export function createDefaultStages(): StageDef[] {
     },
     {
       stageNumber: 10,
-      name: 'FINAL PAGE 10 — 상·하계 충돌점',
-      durationSec: 98,
+      name: `FINAL PHASE ${toRomanNumeral(10)} — 상·하계 충돌점`,
+      durationSec: 350,
       events: buildExtendedPageEvents(
         [
           ev(1.0, 'cruiser', 200, 1, 0, [1, 2]),

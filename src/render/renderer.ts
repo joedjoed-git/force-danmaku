@@ -8,6 +8,7 @@ import {
   PLAYFIELD_LEFT,
   PLAYFIELD_WIDTH,
   SIDEBAR_WIDTH,
+  toRomanNumeral,
 } from '../game/constants';
 import { getWitchBGrowth, SLOT_SYMBOL_META } from '../game/engine';
 import { Enemy, EnemyBullet, GameState } from '../game/types';
@@ -1271,9 +1272,9 @@ export class GameRenderer {
 
     ctx.font = '700 13px ui-monospace, SFMono-Regular, Consolas, monospace';
     ctx.fillStyle = '#38bdf8';
-    ctx.fillText(`PAGE ${state.stageNumber}`, hudLeft, 24);
+    ctx.fillText(`PHASE ${toRomanNumeral(state.stageNumber)}`, hudLeft, 24);
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText('SCORE', hudLeft + 80, 24);
+    ctx.fillText('SCORE', hudLeft + 92, 24);
     ctx.font = '700 24px ui-monospace, SFMono-Regular, Consolas, monospace';
     ctx.fillStyle = '#f8fafc';
     ctx.fillText(state.score.toString().padStart(8, '0'), hudLeft, 48);

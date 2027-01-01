@@ -12,7 +12,7 @@ import {
 } from './game/metaData';
 import { getStageHpMultiplier } from './game/stage';
 import { InputState, WitchId } from './game/types';
-import { FIXED_DT } from './game/constants';
+import { FIXED_DT, toRomanNumeral } from './game/constants';
 import { GameEngine, SLOT_SYMBOL_META, SLOT_SYMBOLS } from './game/engine';
 import { InputManager } from './game/input';
 import { GameRenderer } from './render/renderer';
@@ -285,7 +285,7 @@ function openShop(): void {
 
 function openWitchSelect(stageNumber: number): void {
   pendingStageNumber = stageNumber;
-  uiWitchStageBadge.textContent = `PAGE ${stageNumber} SORTIE`;
+  uiWitchStageBadge.textContent = `PHASE ${toRomanNumeral(stageNumber)} SORTIE`;
   renderWitchSelectGrid();
   activeSubScreen = 'witch';
 }
@@ -730,13 +730,14 @@ function syncFrontEndUI(): void {
     ? `🪙 +${bank.coinsEarned.toLocaleString()} COINS 획득${bank.leveledUp ? ` · ★ ACCOUNT LV.${bank.newLevel} UP!` : ''}`
     : `🪙 +${Math.floor(engine.state.runCoins).toLocaleString()} COINS`;
 
+  const romanPhase = toRomanNumeral(s.stageNumber);
   if (mode === 'paused') {
-    uiPauseStage.textContent = `PAGE ${s.stageNumber}`;
+    uiPauseStage.textContent = `PHASE ${romanPhase}`;
   } else if (mode === 'gameover') {
-    uiGameOverStats.textContent = `PAGE ${s.stageNumber} · SCORE ${s.score} · GRAZE ${s.graze}`;
+    uiGameOverStats.textContent = `PHASE ${romanPhase} · SCORE ${s.score} · GRAZE ${s.graze}`;
     uiGameOverReward.textContent = rewardText;
   } else if (mode === 'clear') {
-    uiEndingStats.textContent = `ALL 10 PAGES CLEAR · SCORE ${s.score} | GRAZE ${s.graze} | SHOT ${s.player.upgrades.multishot}/${engine.balance.maxMultishot} | DRONE ${s.player.upgrades.drones}`;
+    uiEndingStats.textContent = `ALL X PHASES CLEAR · SCORE ${s.score} | GRAZE ${s.graze} | SHOT ${s.player.upgrades.multishot}/${engine.balance.maxMultishot}`;
     uiEndingReward.textContent = rewardText;
   }
 

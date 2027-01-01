@@ -6,6 +6,28 @@ export const PLAYFIELD_WIDTH = GAME_WIDTH - SIDEBAR_WIDTH;
 export const FIXED_DT = 1 / 60;
 export const MAX_STAGES = 10;
 
+export function toRomanNumeral(num: number): string {
+  const n = Math.max(1, Math.floor(num));
+  const table: [number, string][] = [
+    [50, 'L'],
+    [40, 'XL'],
+    [10, 'X'],
+    [9, 'IX'],
+    [5, 'V'],
+    [4, 'IV'],
+    [1, 'I'],
+  ];
+  let rem = n;
+  let out = '';
+  for (const [val, sym] of table) {
+    while (rem >= val) {
+      out += sym;
+      rem -= val;
+    }
+  }
+  return out;
+}
+
 export const PLAYER_CONFIG = {
   startX: PLAYFIELD_LEFT + 140,
   startY: GAME_HEIGHT / 2,
