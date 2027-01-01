@@ -208,7 +208,7 @@ export class GameRenderer {
       ctx.globalAlpha = 0.36;
     }
 
-    const witchSprite = this.assets.assets.playerWitch;
+    const witchSprite = this.assets.getWitchSprite(p.witchId);
     if (witchSprite) {
       // Subtle floating bob & witch-themed aether broom trail
       const bobY = Math.sin(state.stageTime * 7) * 2;
@@ -408,7 +408,7 @@ export class GameRenderer {
       // Fading Witch Sprite (dissolves cleanly between 0.38s and 0.68s)
       const spriteAlpha = t < 0.38 ? 1 : Math.max(0, 1 - (t - 0.38) / 0.3);
       if (spriteAlpha > 0.01) {
-        const witchSprite = this.assets.assets.playerWitch;
+        const witchSprite = this.assets.getWitchSprite(state.player.witchId);
         ctx.save();
         ctx.globalAlpha = spriteAlpha;
         if (witchSprite) {
@@ -1512,11 +1512,10 @@ export class GameRenderer {
     // 2) TOP: Vintage Pinned Polaroid Witch Portrait Frame (HP Reaction & Torn Clothes!)
     const isHitReact = state.playerHitFlash > 0.1 || p.hitFlash > 0;
     const isCritical = p.lives <= 1;
-    const portraitImg = isHitReact
-      ? this.assets.assets.witchPortraitHit ?? this.assets.assets.witchPortraitDamaged
-      : isCritical
-        ? this.assets.assets.witchPortraitDamaged ?? this.assets.assets.witchPortraitHealthy
-        : this.assets.assets.witchPortraitHealthy;
+    const portraitImg = this.assets.getWitchPortrait(
+      p.witchId,
+      isHitReact ? 'hit' : isCritical ? 'damaged' : 'healthy',
+    );
 
     const cardW = 208;
     const cardH = 236;

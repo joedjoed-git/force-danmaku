@@ -1,8 +1,15 @@
+import { WitchId } from '../game/types';
+
+export interface WitchPortraitTriplet {
+  healthy: HTMLImageElement | null;
+  damaged: HTMLImageElement | null;
+  hit: HTMLImageElement | null;
+}
+
 export interface PixelAssets {
   playerWitch: HTMLImageElement | null;
-  witchPortraitHealthy: HTMLImageElement | null;
-  witchPortraitDamaged: HTMLImageElement | null;
-  witchPortraitHit: HTMLImageElement | null;
+  playerWitches: Record<WitchId, HTMLImageElement | null>;
+  witchPortraits: Record<WitchId, WitchPortraitTriplet>;
   bossWolfP1: HTMLImageElement | null;
   bossWolfP2: HTMLImageElement | null;
   bossBatP1: HTMLImageElement | null;
@@ -37,9 +44,18 @@ function loadImage(src: string, onLoad: (img: HTMLImageElement) => void): void {
 export class AssetStore {
   public assets: PixelAssets = {
     playerWitch: null,
-    witchPortraitHealthy: null,
-    witchPortraitDamaged: null,
-    witchPortraitHit: null,
+    playerWitches: {
+      witch_a: null,
+      witch_b: null,
+      witch_c: null,
+      witch_d: null,
+    },
+    witchPortraits: {
+      witch_a: { healthy: null, damaged: null, hit: null },
+      witch_b: { healthy: null, damaged: null, hit: null },
+      witch_c: { healthy: null, damaged: null, hit: null },
+      witch_d: { healthy: null, damaged: null, hit: null },
+    },
     bossWolfP1: null,
     bossWolfP2: null,
     bossBatP1: null,
@@ -54,9 +70,27 @@ export class AssetStore {
 
   constructor() {
     loadImage('./assets/sprites/player_witch.png', (img) => (this.assets.playerWitch = img));
-    loadImage('./assets/portraits/witch_portrait_healthy.jpg', (img) => (this.assets.witchPortraitHealthy = img));
-    loadImage('./assets/portraits/witch_portrait_damaged.jpg', (img) => (this.assets.witchPortraitDamaged = img));
-    loadImage('./assets/portraits/witch_portrait_hit.jpg', (img) => (this.assets.witchPortraitHit = img));
+    loadImage('./assets/sprites/player_witch_a.png', (img) => (this.assets.playerWitches.witch_a = img));
+    loadImage('./assets/sprites/player_witch_b.png', (img) => (this.assets.playerWitches.witch_b = img));
+    loadImage('./assets/sprites/player_witch_c.png', (img) => (this.assets.playerWitches.witch_c = img));
+    loadImage('./assets/sprites/player_witch_d.png', (img) => (this.assets.playerWitches.witch_d = img));
+
+    // Clara (Witch A) portraits
+    loadImage('./assets/portraits/witch_portrait_healthy.jpg', (img) => (this.assets.witchPortraits.witch_a.healthy = img));
+    loadImage('./assets/portraits/witch_portrait_damaged.jpg', (img) => (this.assets.witchPortraits.witch_a.damaged = img));
+    loadImage('./assets/portraits/witch_portrait_hit.jpg', (img) => (this.assets.witchPortraits.witch_a.hit = img));
+    // Bella (Witch B) portraits
+    loadImage('./assets/portraits/bella_healthy.jpg', (img) => (this.assets.witchPortraits.witch_b.healthy = img));
+    loadImage('./assets/portraits/bella_damaged.jpg', (img) => (this.assets.witchPortraits.witch_b.damaged = img));
+    loadImage('./assets/portraits/bella_hit.jpg', (img) => (this.assets.witchPortraits.witch_b.hit = img));
+    // Luna (Witch C) portraits
+    loadImage('./assets/portraits/luna_healthy.jpg', (img) => (this.assets.witchPortraits.witch_c.healthy = img));
+    loadImage('./assets/portraits/luna_damaged.jpg', (img) => (this.assets.witchPortraits.witch_c.damaged = img));
+    loadImage('./assets/portraits/luna_hit.jpg', (img) => (this.assets.witchPortraits.witch_c.hit = img));
+    // Nova (Witch D) portraits
+    loadImage('./assets/portraits/nova_healthy.jpg', (img) => (this.assets.witchPortraits.witch_d.healthy = img));
+    loadImage('./assets/portraits/nova_damaged.jpg', (img) => (this.assets.witchPortraits.witch_d.damaged = img));
+    loadImage('./assets/portraits/nova_hit.jpg', (img) => (this.assets.witchPortraits.witch_d.hit = img));
     loadImage('./assets/sprites/boss_wolf_p1.png', (img) => (this.assets.bossWolfP1 = img));
     loadImage('./assets/sprites/boss_wolf_p2.png', (img) => (this.assets.bossWolfP2 = img));
     loadImage('./assets/sprites/boss_bat_p1.png', (img) => (this.assets.bossBatP1 = img));
@@ -68,6 +102,17 @@ export class AssetStore {
     loadImage('./assets/bg/stage2_lower_village.png', (img) => (this.assets.bgStage2 = img));
     loadImage('./assets/bg/stage3_dark_night.png', (img) => (this.assets.bgStage3 = img));
     loadImage('./assets/bg/stage4_collision.png', (img) => (this.assets.bgStage4 = img));
+  }
+
+  public getWitchSprite(witchId: WitchId): HTMLImageElement | null {
+    return this.assets.playerWitches[witchId] ?? this.assets.playerWitch;
+  }
+
+  public getWitchPortrait(witchId: WitchId, state: 'healthy' | 'damaged' | 'hit'): HTMLImageElement | null {
+    const t = this.assets.witchPortraits[witchId] ?? this.assets.witchPortraits.witch_a;
+    if (state === 'hit') return t.hit ?? t.damaged ?? t.healthy;
+    if (state === 'damaged') return t.damaged ?? t.healthy;
+    return t.healthy;
   }
 
   public getStageBackground(stageNumber: number): HTMLImageElement | null {

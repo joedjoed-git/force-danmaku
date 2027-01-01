@@ -33,6 +33,7 @@ const uiShop = document.getElementById('ui-shop')!;
 const uiShopAccountLv = document.getElementById('ui-shop-account-lv')!;
 const uiShopCoins = document.getElementById('ui-shop-coins')!;
 const feShopGrid = document.getElementById('fe-shop-grid')!;
+const feShopDetail = document.getElementById('fe-shop-detail')!;
 const uiStages = document.getElementById('ui-stages')!;
 const uiWitch = document.getElementById('ui-witch')!;
 const uiWitchStageBadge = document.getElementById('ui-witch-stage-badge')!;
@@ -92,16 +93,45 @@ let activeSubScreen: SubScreen = 'none';
 let pendingStageNumber = 1;
 let editorOpen = false;
 
+const WITCH_PORTRAIT_URLS: Record<WitchId, string> = {
+  witch_a: './assets/portraits/witch_portrait_healthy.jpg',
+  witch_b: './assets/portraits/bella_healthy.jpg',
+  witch_c: './assets/portraits/luna_healthy.jpg',
+  witch_d: './assets/portraits/nova_healthy.jpg',
+};
+
+const WITCH_SPRITE_URLS: Record<WitchId, string> = {
+  witch_a: './assets/sprites/player_witch_a.png',
+  witch_b: './assets/sprites/player_witch_b.png',
+  witch_c: './assets/sprites/player_witch_c.png',
+  witch_d: './assets/sprites/player_witch_d.png',
+};
+
+const previewSprites: Partial<Record<WitchId, HTMLImageElement>> = {};
+(['witch_a', 'witch_b', 'witch_c', 'witch_d'] as WitchId[]).forEach((wid) => {
+  const img = new Image();
+  img.src = WITCH_SPRITE_URLS[wid];
+  previewSprites[wid] = img;
+});
+
+type ShopSelection =
+  | { kind: 'witch'; id: WitchId }
+  | { kind: 'account'; id: AccountUpgradeId };
+
+let selectedShopItem: ShopSelection = { kind: 'witch', id: 'witch_a' };
+let shopPreviewTime = 0;
+
 function renderWitchSelectGrid(): void {
   feWitchGrid.innerHTML = WITCH_META_DEFS.map((w) => {
     const unlocked = engine.meta.unlockedWitches.includes(w.id);
     const lv = engine.meta.witchLevels[w.id] ?? 1;
     const startShot = getWitchStartingShot(lv);
     return `
-      <button class="fe-witch-btn ${unlocked ? '' : 'locked'}" data-witch="${w.id}" style="border-color:${unlocked ? w.accent : ''}" type="button">
-        <span class="fe-w-tag" style="color:${w.accent}">${w.tag}</span>
+      <button class="fe-witch-btn ${unlocked ? '' : 'locked'}" data-witch="${w.id}" type="button">
+        <img class="fe-witch-select-thumb" src="${WITCH_PORTRAIT_URLS[w.id]}" alt="${w.name}" />
+        <span class="fe-w-tag" style="color:#8f2d22">${w.tag}</span>
         <span class="fe-w-name">${w.name}</span>
-        <span class="fe-w-lv">${unlocked ? `Lv.${lv} · 시작 ${startShot}발` : `🔒 ${w.unlockCost} 🪙 (상점에서 해금)`}</span>
+        <span class="fe-w-lv">${unlocked ? `Lv.${lv} · 시작 ${startShot}발` : `🔒 ${w.unlockCost} 🪙 (연구소에서 해금)`}</span>
         <span class="fe-w-desc">${w.desc.replace(/\n/g, '<br />')}</span>
       </button>
     `;
@@ -111,6 +141,7 @@ function renderWitchSelectGrid(): void {
     btn.addEventListener('click', () => {
       const witchId = (btn.dataset.witch as WitchId) ?? 'witch_a';
       if (!engine.meta.unlockedWitches.includes(witchId)) {
+        selectedShopItem = { kind: 'witch', id: witchId };
         openShop();
         return;
       }
@@ -182,13 +213,54 @@ function renderDroneRowSvg(fullDrones: number, nextPieces: number, showNextConta
   return html;
 }
 
-function renderShopUI(refocusSelector?: string): void {
-  const lvInfo = getAccountLevelInfo(engine.meta.totalExp);
-  uiShopAccountLv.textContent = `ACCOUNT LV.${lvInfo.level} (${lvInfo.currentXp}/${lvInfo.nextXp} EXP)`;
-  uiShopCoins.textContent = `🪙 ${engine.meta.coins.toLocaleString()} COINS`;
+function renderShopDetailPanel(): void {
+  if (selectedShopItem.kind === 'witch') {
+    const w = WITCH_META_DEFS.find((d) => d.id === selectedShopItem.id) ?? WITCH_META_DEFS[0];
+    const unlocked = engine.meta.unlockedWitches.includes(w.id);
+    const curLv = engine.meta.witchLevels[w.id] ?? 1;
+    const isMax = curLv >= w.maxLevel;
+    const cost = unlocked ? getWitchUpgradeCost(curLv) : w.unlockCost;
+    const canAfford = unlocked ? !isMax && engine.meta.coins >= cost : engine.meta.coins >= cost;
+    const startShot = getWitchStartingShot(curLv);
+    const dmgPct = (curLv - 1) * 8;
 
-  // Unified Full-Screen Tile View: Account Research (6 tiles) + Witches (4 tiles) = 5x2 grid!
-  const researchTiles = ACCOUNT_UPGRADE_DEFS.map((def) => {
+    feShopDetail.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div class="fe-detail-top">
+          <div class="fe-detail-portrait-frame">
+            <img class="fe-detail-portrait-img" src="${WITCH_PORTRAIT_URLS[w.id]}" alt="${w.name}" />
+          </div>
+          <div class="fe-detail-meta">
+            <span class="fe-shop-cat fe-shop-cat-witch" style="align-self:flex-start;">마녀 해금 · 성장</span>
+            <div class="fe-detail-title">${w.name}</div>
+            <div class="fe-detail-tag">${w.tag}</div>
+            <div class="fe-detail-desc">${w.desc.replace(/\n/g, '<br />')}</div>
+          </div>
+        </div>
+        <div class="fe-detail-stats-box">
+          <span>상태: ${unlocked ? `해금 완료 (Lv.${curLv} / ${w.maxLevel})` : `미해금 (🪙 ${w.unlockCost} COINS 필요)`}</span>
+          <span>출격 시 시작 발사체: ${startShot}발  |  마녀 화력 보너스: +${dmgPct}%</span>
+        </div>
+        <div class="fe-detail-preview-wrap">
+          <span class="fe-detail-preview-label">✦ 인게임 픽셀 디자인 &amp; 실시간 발사 패턴 프리뷰</span>
+          <canvas id="shop-preview-canvas" class="fe-detail-preview-canvas" width="380" height="136"></canvas>
+        </div>
+      </div>
+      <button id="btn-shop-detail-action" class="fe-detail-action-btn" ${canAfford ? '' : 'disabled'} type="button">
+        ${!unlocked ? `🔓 🪙 ${cost.toLocaleString()} COINS로 마녀 해금` : isMax ? 'MAX LEVEL 달성' : `🪙 ${cost.toLocaleString()} COINS로 Lv.${curLv + 1} 강화`}
+      </button>
+    `;
+
+    document.getElementById('btn-shop-detail-action')?.addEventListener('click', () => {
+      const ok = unlocked ? engine.upgradeWitch(w.id) : engine.unlockWitch(w.id);
+      if (ok) {
+        renderShopUI(`[data-tile-witch="${w.id}"]`);
+        renderWitchSelectGrid();
+        syncMetaTitleBar();
+      }
+    });
+  } else {
+    const def = ACCOUNT_UPGRADE_DEFS.find((d) => d.id === selectedShopItem.id) ?? ACCOUNT_UPGRADE_DEFS[0];
     const curLv = engine.meta.accountUpgrades[def.id] ?? 0;
     const isMax = curLv >= def.maxLevel;
     const cost = isMax ? 0 : def.costs[curLv] ?? 99999;
@@ -199,80 +271,228 @@ function renderShopUI(refocusSelector?: string): void {
         : def.id === 'droneCount'
           ? renderDroneRowSvg(2 + Math.floor(curLv / 3), curLv % 3, !isMax)
           : '';
-    return `
-      <div class="fe-shop-item">
-        <div>
-          <span class="fe-shop-cat fe-shop-cat-research">계정 연구</span>
-          <div class="fe-shop-item-top">
-            <span class="fe-shop-item-title">${def.icon} ${def.title}</span>
-            <span class="fe-shop-item-lv">Lv.${curLv}/${def.maxLevel}</span>
-          </div>
-          ${extraVisual}
-          <div class="fe-shop-item-desc">${def.desc}<br /><strong style="color:#fde047">현재: ${def.formatValue(curLv)}</strong></div>
-        </div>
-        <button class="fe-shop-buy-btn" data-buy-account="${def.id}" ${canBuy ? '' : 'disabled'} type="button">
-          ${isMax ? 'MAX LEVEL' : `🪙 ${cost.toLocaleString()} 강화`}
-        </button>
-      </div>
-    `;
-  }).join('');
 
+    feShopDetail.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="fe-detail-top">
+          <div class="fe-tile-icon-box" style="width:92px;height:92px;font-size:46px;">${def.icon}</div>
+          <div class="fe-detail-meta">
+            <span class="fe-shop-cat fe-shop-cat-research" style="align-self:flex-start;">계정 영구 연구</span>
+            <div class="fe-detail-title">${def.title}</div>
+            <div class="fe-detail-tag">LEVEL ${curLv} / ${def.maxLevel}</div>
+            <div class="fe-detail-desc">${def.desc}</div>
+          </div>
+        </div>
+        ${extraVisual}
+        <div class="fe-detail-stats-box">
+          <span>현재 효과: ${def.formatValue(curLv)}</span>
+          <span>${isMax ? '최대 강화 단계에 도달했습니다.' : `다음 단계 (Lv.${curLv + 1}): ${def.formatValue(curLv + 1)}`}</span>
+        </div>
+      </div>
+      <button id="btn-shop-detail-action" class="fe-detail-action-btn" ${canBuy ? '' : 'disabled'} type="button">
+        ${isMax ? 'MAX LEVEL 달성' : `🪙 ${cost.toLocaleString()} COINS로 연구 강화`}
+      </button>
+    `;
+
+    document.getElementById('btn-shop-detail-action')?.addEventListener('click', () => {
+      if (engine.buyAccountUpgrade(def.id)) {
+        renderShopUI(`[data-tile-account="${def.id}"]`);
+        syncMetaTitleBar();
+      }
+    });
+  }
+}
+
+function drawWitchShopPreview(dt: number): void {
+  if (activeSubScreen !== 'shop' || selectedShopItem.kind !== 'witch') return;
+  const cvs = document.getElementById('shop-preview-canvas') as HTMLCanvasElement | null;
+  if (!cvs) return;
+  const ctx = cvs.getContext('2d');
+  if (!ctx) return;
+
+  shopPreviewTime += dt;
+  const wId = selectedShopItem.id;
+  const t = shopPreviewTime;
+  const cw = cvs.width;
+  const ch = cvs.height;
+
+  // Dark starlight preview arena
+  ctx.fillStyle = '#141926';
+  ctx.fillRect(0, 0, cw, ch);
+  ctx.fillStyle = 'rgba(226, 214, 185, 0.25)';
+  for (let i = 0; i < 18; i++) {
+    const sx = ((i * 73 - t * (35 + (i % 3) * 25)) % cw + cw) % cw;
+    const sy = (i * 29) % ch;
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+
+  // Dummy target silhouette on right side for laser/piercing preview
+  const targetX = cw - 52;
+  const targetY = ch * 0.5 + Math.sin(t * 2.2) * 28;
+  ctx.fillStyle = 'rgba(244, 63, 94, 0.28)';
+  ctx.beginPath();
+  ctx.arc(targetX, targetY, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#fb7185';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Witch sprite on left side
+  const px = 64;
+  const py = ch * 0.5 + Math.sin(t * 5) * 4;
+  const sprite = previewSprites[wId];
+  if (sprite && sprite.complete && sprite.naturalWidth > 0) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sprite, px - 36, py - 27, 72, 54);
+  }
+
+  // Live signature firing pattern preview!
+  const mx = px + 24;
+  const my = py;
+  if (wId === 'witch_a') {
+    // Clara: Spread Fan!
+    const waves = 4;
+    for (let w = 0; w < waves; w++) {
+      const prog = ((t * 2.4 + w / waves) % 1);
+      const dist = prog * (cw - mx - 10);
+      for (let i = -2; i <= 2; i++) {
+        const ang = i * 0.14;
+        const bx = mx + Math.cos(ang) * dist;
+        const by = my + Math.sin(ang) * dist;
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(bx, by, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(bx, by, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (wId === 'witch_b') {
+    // Bella: Dense Linear Shots + Curved Tracking Lasers!
+    for (let w = 0; w < 5; w++) {
+      const prog = ((t * 2.8 + w / 5) % 1);
+      const bx = mx + prog * (cw - mx - 10);
+      for (let lane = -1; lane <= 1; lane++) {
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(bx, my + lane * 8, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // Auxiliary curved tracking lasers bending onto the target
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(px + 12, py + side * 14);
+      ctx.quadraticCurveTo(px + 120, py + side * 52, targetX, targetY);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (wId === 'witch_c') {
+    // Luna: Crisscrossing Twin Wave Spiral!
+    for (let w = 0; w < 6; w++) {
+      const prog = ((t * 2.2 + w / 6) % 1);
+      const dist = prog * (cw - mx - 10);
+      for (const side of [-1, 1]) {
+        const bx = mx + dist;
+        const by = my + side * Math.sin(prog * 10 + t * 5) * 26;
+        ctx.fillStyle = '#c084fc';
+        ctx.beginPath();
+        ctx.arc(bx, by, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f5d0fe';
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else {
+    // Nova: Heavy Piercing Crimson Bolts!
+    for (let w = 0; w < 3; w++) {
+      const prog = ((t * 1.9 + w / 3) % 1);
+      const bx = mx + prog * (cw - mx);
+      for (const lane of [-1, 1]) {
+        ctx.fillStyle = 'rgba(251, 113, 133, 0.45)';
+        ctx.beginPath();
+        ctx.arc(bx, my + lane * 12, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fb7185';
+        ctx.beginPath();
+        ctx.arc(bx, my + lane * 12, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(bx, my + lane * 12, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+}
+
+function renderShopUI(refocusSelector?: string): void {
+  const lvInfo = getAccountLevelInfo(engine.meta.totalExp);
+  uiShopAccountLv.textContent = `ACCOUNT LV.${lvInfo.level} (${lvInfo.currentXp}/${lvInfo.nextXp} EXP)`;
+  uiShopCoins.textContent = `🪙 ${engine.meta.coins.toLocaleString()} COINS`;
+
+  // Left Unified Tile View: 4 Witch Portrait Tiles + 6 Account Research Tiles!
   const witchTiles = WITCH_META_DEFS.map((w) => {
     const unlocked = engine.meta.unlockedWitches.includes(w.id);
     const curLv = engine.meta.witchLevels[w.id] ?? 1;
-    const isMax = curLv >= w.maxLevel;
-    const cost = unlocked ? getWitchUpgradeCost(curLv) : w.unlockCost;
-    const canAfford = unlocked ? !isMax && engine.meta.coins >= cost : engine.meta.coins >= cost;
-    const startShot = getWitchStartingShot(curLv);
-    const dmgPct = (curLv - 1) * 8;
+    const isSel = selectedShopItem.kind === 'witch' && selectedShopItem.id === w.id;
     return `
-      <div class="fe-shop-item is-witch ${unlocked ? '' : 'locked'}" style="border-color:${unlocked ? w.accent : ''}">
-        <div>
-          <span class="fe-shop-cat fe-shop-cat-witch">마녀 해금 · 성장</span>
-          <div class="fe-shop-item-top">
-            <span class="fe-shop-item-title" style="color:${w.accent}">${w.name}</span>
-            <span class="fe-shop-item-lv">${unlocked ? `Lv.${curLv}/${w.maxLevel}` : 'LOCKED'}</span>
-          </div>
-          <div class="fe-shop-item-desc">
-            ${w.desc.replace(/\n/g, '<br />')}<br />
-            <strong style="color:#fde047">${unlocked ? `시작 ${startShot}발 · 화력 +${dmgPct}%` : `해금 필요: ${w.unlockCost} 🪙`}</strong>
-          </div>
+      <button class="fe-tile-btn ${unlocked ? '' : 'locked'} ${isSel ? 'selected' : ''}" data-tile-witch="${w.id}" type="button">
+        <div class="fe-tile-thumb-wrap">
+          <img class="fe-tile-thumb" src="${WITCH_PORTRAIT_URLS[w.id]}" alt="${w.name}" />
+          ${unlocked ? '' : `<span class="fe-tile-lock-tag">🔒 ${w.unlockCost}🪙</span>`}
         </div>
-        <button class="fe-shop-buy-btn" data-witch-action="${unlocked ? 'upgrade' : 'unlock'}" data-witch-id="${w.id}" ${canAfford ? '' : 'disabled'} type="button">
-          ${!unlocked ? `🔓 🪙 ${cost.toLocaleString()} 해금` : isMax ? 'MAX LEVEL' : `🪙 ${cost.toLocaleString()} 레벨업`}
-        </button>
-      </div>
+        <span class="fe-tile-name">${w.name}</span>
+        <span class="fe-tile-sub">${unlocked ? `Lv.${curLv}/${w.maxLevel}` : '미해금'}</span>
+      </button>
     `;
   }).join('');
 
-  feShopGrid.innerHTML = researchTiles + witchTiles;
+  const researchTiles = ACCOUNT_UPGRADE_DEFS.map((def) => {
+    const curLv = engine.meta.accountUpgrades[def.id] ?? 0;
+    const isSel = selectedShopItem.kind === 'account' && selectedShopItem.id === def.id;
+    return `
+      <button class="fe-tile-btn ${isSel ? 'selected' : ''}" data-tile-account="${def.id}" type="button">
+        <div class="fe-tile-icon-box">${def.icon}</div>
+        <span class="fe-tile-name">${def.title}</span>
+        <span class="fe-tile-sub">Lv.${curLv}/${def.maxLevel}</span>
+      </button>
+    `;
+  }).join('');
 
-  feShopGrid.querySelectorAll<HTMLButtonElement>('[data-buy-account]').forEach((btn) => {
+  feShopGrid.innerHTML = witchTiles + researchTiles;
+
+  feShopGrid.querySelectorAll<HTMLButtonElement>('[data-tile-witch]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const id = btn.dataset.buyAccount as AccountUpgradeId;
-      if (engine.buyAccountUpgrade(id)) {
-        renderShopUI(`[data-buy-account="${id}"]`);
-        syncMetaTitleBar();
-      }
+      const id = btn.dataset.tileWitch as WitchId;
+      selectedShopItem = { kind: 'witch', id };
+      renderShopUI(`[data-tile-witch="${id}"]`);
     });
   });
 
-  feShopGrid.querySelectorAll<HTMLButtonElement>('[data-witch-action]').forEach((btn) => {
+  feShopGrid.querySelectorAll<HTMLButtonElement>('[data-tile-account]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const action = btn.dataset.witchAction;
-      const id = btn.dataset.witchId as WitchId;
-      const ok = action === 'unlock' ? engine.unlockWitch(id) : engine.upgradeWitch(id);
-      if (ok) {
-        renderShopUI(`[data-witch-id="${id}"]`);
-        renderWitchSelectGrid();
-        syncMetaTitleBar();
-      }
+      const id = btn.dataset.tileAccount as AccountUpgradeId;
+      selectedShopItem = { kind: 'account', id };
+      renderShopUI(`[data-tile-account="${id}"]`);
     });
   });
+
+  renderShopDetailPanel();
 
   if (refocusSelector) {
     const nextBtn = feShopGrid.querySelector<HTMLElement>(refocusSelector);
-    if (nextBtn && !(nextBtn as HTMLButtonElement).disabled) {
+    if (nextBtn) {
       setUIFocus(nextBtn);
     }
   }
@@ -810,6 +1030,7 @@ function frame(now: number): void {
     }
 
     renderer.render(engine.state);
+    drawWitchShopPreview(delta);
     syncFrontEndUI();
     // Ensure focus initializes immediately after a mode/subscreen change
     const nextKey = getActiveOverlayKey();
