@@ -276,6 +276,18 @@ export class SoundEngine {
     setTimeout(() => this.tone(310, 150, 0.22, 'triangle', 0.12), 75);
   }
 
+  public reviveFanfare(): void {
+    // Dramatic phoenix resurrection burst + ascending angelic chord!
+    this.noiseBurst(0.28, 0.14, 700);
+    const notes = [440, 554.37, 659.25, 880, 1108.73, 1318.5];
+    notes.forEach((n, idx) => {
+      setTimeout(() => {
+        this.tone(n, n * 1.02, 0.34, 'triangle', 0.12);
+        this.tone(n * 1.5, n * 1.52, 0.24, 'sine', 0.055);
+      }, idx * 65);
+    });
+  }
+
   public playerDeath(): void {
     // Fatal impact followed by luminous crystalline dissolution into light dust
     this.noiseBurst(0.32, 0.16, 400);

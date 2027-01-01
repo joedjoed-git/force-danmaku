@@ -105,6 +105,7 @@ export interface Player {
   invulnTimer: number;
   hitFlash: number;
   lives: number;
+  revivesLeft: number;
   bombGauge: number; // 0..100%
   alive: boolean;
   upgrades: PlayerUpgrades;
@@ -337,6 +338,8 @@ export interface GameState {
   slotTriggers: number;
   shotPickups: number;
   gemPickups: number;
+  revivesUsed: number;
+  elitesSinceShotDrop: number;
   isNewHighScore: boolean;
   graze: number;
   chain: number;

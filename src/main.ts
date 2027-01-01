@@ -125,7 +125,7 @@ function buildRunResultHtml(): string {
     </div>
     <div class="fe-result-row fe-result-row-wide">
       <span class="fe-result-label">🧙 출격 마녀</span>
-      <span class="fe-result-val" style="font-size:12.5px;">${wDef.name} (Lv.${wLv}) · 최종 SHOT ${p.upgrades.multishot}/${engine.balance.maxMultishot}</span>
+      <span class="fe-result-val" style="font-size:12.5px;">${wDef.name} (Lv.${wLv}) · SHOT ${p.upgrades.multishot}/${engine.balance.maxMultishot}${s.revivesUsed > 0 ? ` · 🕊️ 부활 ${s.revivesUsed}회` : ''}</span>
     </div>
   `;
 }
@@ -143,7 +143,7 @@ function buildRunLogText(): string {
     `[FORCE//DANMAKU RUN LOG] ${outcome}`,
     `PlayTime: ${formatPlayTime(s.runPlayTime)} | Phase: PHASE ${toRomanNumeral(s.stageNumber)} | Witch: ${wDef.name} Lv.${wLv}`,
     `Gold: +${coinsEarned} (Total ${engine.meta.coins}) | Score: ${s.score} | MaxChain: ${s.maxChain} | Graze: ${s.graze}`,
-    `Kills: ${totalKills} (Normal ${s.killsNormal} / Elite ${s.killsElite} / Boss ${s.killsBoss}) | Slot: ${s.slotTriggers} | Shot: ${p.upgrades.multishot}/${engine.balance.maxMultishot} (+${s.shotPickups}) | Gem: ${s.gemPickups}`,
+    `Kills: ${totalKills} (Normal ${s.killsNormal} / Elite ${s.killsElite} / Boss ${s.killsBoss}) | Slot: ${s.slotTriggers} | Shot: ${p.upgrades.multishot}/${engine.balance.maxMultishot} (+${s.shotPickups}) | Gem: ${s.gemPickups} | Revive: ${s.revivesUsed}`,
   ].join('\n');
 }
 
@@ -1152,10 +1152,11 @@ function syncFrontEndUI(): void {
       weaponLine = `관통 마력포 Lv.${p.upgrades.multishot}`;
     }
     const wLv = engine.meta.witchLevels[p.witchId] ?? 1;
+    const reviveTag = p.revivesLeft > 0 ? ` · 🕊️ 부활 대기 (${p.revivesLeft})` : '';
     slotFoldWitch.innerHTML = `
       <span class="slot-fold-icon" style="color:#8f2d22">✦</span>
       <div class="slot-fold-text">
-        <span class="slot-fold-name">${wDef.name} (Lv.${wLv})</span>
+        <span class="slot-fold-name">${wDef.name} (Lv.${wLv})${reviveTag}</span>
         <span class="slot-fold-desc">${weaponLine}</span>
       </div>
     `;

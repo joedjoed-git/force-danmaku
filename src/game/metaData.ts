@@ -2,6 +2,7 @@ import { WitchId } from './types';
 
 export type AccountUpgradeId =
   | 'maxLife'
+  | 'revive'
   | 'droneCount'
   | 'attackPower'
   | 'slotSpeed'
@@ -47,12 +48,21 @@ export const ACCOUNT_UPGRADE_DEFS: AccountUpgradeDef[] = [
     title: '최대 생명력',
     desc: '1→2→3단계 완성마다 시작 라이프 +1 (3Lv·6Lv)',
     maxLevel: 6,
-    costs: [60, 110, 170, 260, 380, 540],
+    costs: [75, 130, 200, 300, 440, 620],
     formatValue: (lv) => {
       const bonus = Math.floor(lv / 3);
       const step = lv % 3;
       return lv >= 6 ? `+${bonus} LIFE (MAX)` : `+${bonus} LIFE (단계 ${step}/3)`;
     },
+  },
+  {
+    id: 'revive',
+    icon: '🕊️',
+    title: '불사조의 부활',
+    desc: '치명타 사망 시 1회 부활 + 화면 탄막 전체 소거 + 3.2초 무적',
+    maxLevel: 1,
+    costs: [320],
+    formatValue: (lv) => (lv >= 1 ? '1회 부활 활성 (MAX)' : '미해금 (0회)'),
   },
   {
     id: 'droneCount',
@@ -154,6 +164,7 @@ export function createDefaultMeta(): MetaProgress {
     totalExp: 0,
     accountUpgrades: {
       maxLife: 0,
+      revive: 0,
       droneCount: 0,
       attackPower: 0,
       slotSpeed: 0,
@@ -235,8 +246,11 @@ export function getSlotDroneCount(droneUpgradeLevel: number): number {
   return 2 + Math.floor(Math.max(0, droneUpgradeLevel) / 3);
 }
 
+const WITCH_UPGRADE_COSTS = [80, 140, 220, 320, 450, 620, 820, 1060, 1350];
+
 export function getWitchUpgradeCost(currentLevel: number): number {
-  return 60 * Math.max(1, currentLevel);
+  const idx = Math.max(0, Math.min(WITCH_UPGRADE_COSTS.length - 1, currentLevel - 1));
+  return WITCH_UPGRADE_COSTS[idx];
 }
 
 export function getWitchStartingShot(witchLevel: number): number {

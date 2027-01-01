@@ -230,6 +230,8 @@ export function createInitialState(
     slotTriggers: 0,
     shotPickups: 0,
     gemPickups: 0,
+    revivesUsed: 0,
+    elitesSinceShotDrop: 0,
     isNewHighScore: false,
     graze: 0,
     chain: 0,
@@ -276,6 +278,7 @@ export function createInitialState(
       invulnTimer: 1.5,
       hitFlash: 0,
       lives: PLAYER_CONFIG.startingLives,
+      revivesLeft: 0,
       bombGauge: 0,
       alive: true,
       upgrades: {
@@ -432,6 +435,7 @@ export class GameEngine {
     const witchLv = this.meta.witchLevels[chosenWitch] ?? 1;
     this.state.player.lives =
       PLAYER_CONFIG.startingLives + getBonusLives(this.meta.accountUpgrades.maxLife ?? 0);
+    this.state.player.revivesLeft = Math.max(0, this.meta.accountUpgrades.revive ?? 0);
     this.state.player.upgrades.multishot = Math.min(
       this.balance.maxMultishot,
       getWitchStartingShot(witchLv),
@@ -528,8 +532,8 @@ export class GameEngine {
   private grantRunCoins(baseAmount: number): void {
     const greedLv = this.meta.accountUpgrades.coinGreed ?? 0;
     const mult = 1 + greedLv * 0.2;
-    // Lowered to 30% of original rate (exact fractional accumulation) for meaningful long-term progression!
-    this.state.runCoins += baseAmount * 0.3 * mult;
+    // Deliberate roguelite economy (15% base rate): 1-2 short runs = 1 meaningful upgrade!
+    this.state.runCoins += baseAmount * 0.15 * mult;
   }
 
   private getMetaDamageMultiplier(): number {
@@ -723,7 +727,14 @@ export class GameEngine {
       if (def.role !== 'boss') {
         const scale = this.balance.enemySpawnCountScale;
         if (def.role === 'elite') {
-          count = Math.max(1, Math.round(count * Math.max(1, scale * 0.8)));
+          // Keep Phase I-II elites honest (1x) so early waves don't flood; ramp smoothly in later phases!
+          if (s.stageNumber <= 2) {
+            count = Math.max(1, ev.count);
+          } else if (s.stageNumber <= 5) {
+            count = Math.max(1, Math.round(count * Math.min(1.5, scale * 0.65)));
+          } else {
+            count = Math.max(1, Math.round(count * Math.max(1, scale * 0.8)));
+          }
         } else {
           count = Math.max(1, Math.round(count * scale));
         }
@@ -923,7 +934,9 @@ export class GameEngine {
       // Witch B (Bella): Straight linear shots + Auxiliary curved tracking lasers
       const { straight } = getWitchBGrowth(lv);
       const totalStraight = straight + bonusShots;
-      const perBulletDmg = (getSoftCappedVolleyBudget(totalStraight, 13.5) / totalStraight) * dmgMult;
+      const perBulletDmg =
+        Math.max(8.5, getSoftCappedVolleyBudget(totalStraight, 14.0) / Math.pow(totalStraight, 0.82)) *
+        dmgMult;
       const spacing = totalStraight >= 8 ? 5.2 : 6.4;
       const halfSpan = ((totalStraight - 1) * spacing) / 2;
       for (let i = 0; i < totalStraight; i++) {
@@ -942,7 +955,9 @@ export class GameEngine {
     } else if (p.witchId === 'witch_c') {
       // Witch C (Luna): Non-homing Twin Wave Spiral firing in crisscrossing arcs along player's Aim!
       const count = Math.max(2, Math.min(16, lv + bonusShots + 1));
-      const perBulletDmg = (getSoftCappedVolleyBudget(lv + bonusShots, 15.0) / count) * dmgMult;
+      const perBulletDmg =
+        Math.max(9.0, getSoftCappedVolleyBudget(lv + bonusShots, 15.0) / Math.pow(count, 0.76)) *
+        dmgMult;
       const waveSpeed = 980;
       const tPhase = this.state.stageTime * 14;
       for (let i = 0; i < count; i++) {
@@ -965,7 +980,9 @@ export class GameEngine {
     } else if (p.witchId === 'witch_d') {
       // Witch D (Nova): Heavy Piercing Crimson Energy Bolts punching through entire waves!
       const count = Math.max(1, Math.min(9, Math.ceil((lv + bonusShots) * 0.5)));
-      const perBoltDmg = (getSoftCappedVolleyBudget(lv + bonusShots, 16.5) / count) * dmgMult;
+      const perBoltDmg =
+        Math.max(13.0, getSoftCappedVolleyBudget(lv + bonusShots, 16.5) / Math.pow(count, 0.8)) *
+        dmgMult;
       const novaSpeed = 1020;
       const spacing = 14;
       const halfSpan = ((count - 1) * spacing) / 2;
@@ -985,9 +1002,10 @@ export class GameEngine {
         });
       }
     } else {
-      // Witch A (Clara): Pure Spread fan scaling continuously from 1 up to 20 projectiles (soft-capped DPS)!
+      // Witch A (Clara): Pure Spread fan — strong per-bullet floor so leveling up ALWAYS boosts single-target & crowd power!
       const count = lv + bonusShots;
-      const perBulletDmg = (getSoftCappedVolleyBudget(count, 14.5) / count) * dmgMult;
+      const perBulletDmg =
+        Math.max(9.2, getSoftCappedVolleyBudget(count, 14.5) / Math.pow(count, 0.72)) * dmgMult;
       if (count === 1) {
         bullets.push({
           x: muzzleX,
@@ -1100,13 +1118,13 @@ export class GameEngine {
             p.upgrades.multishot >= this.balance.maxMultishot ||
             s.shotPickups >= IN_RUN_SHOT_PICKUP_CAP
           ) {
-            // GEM gives +12% Chrono Slot charge + Gold Coins (30% rate) + Score!
+            // GEM gives +12% Chrono Slot charge + Gold Coins (15% rate) + Score!
             this.sound.pickupGem();
             s.gemPickups += 1;
             this.addSlotGauge(12);
             const greedMult = 1 + (this.meta.accountUpgrades.coinGreed ?? 0) * 0.2;
             this.grantRunCoins(12);
-            const displayCoins = Math.max(1, Math.round(12 * 0.3 * greedMult));
+            const displayCoins = Math.max(1, Math.round(12 * 0.15 * greedMult));
             const bonus = this.balance.gemBonusScore;
             s.score += bonus;
             this.spawnBurst(item.x, item.y, '#fbbf24', 18, 220);
@@ -1912,13 +1930,19 @@ export class GameEngine {
       this.addSlotGauge(killSlotGain);
       this.grantRunCoins(e.role === 'normal' ? 3 : e.role === 'elite' ? 15 : 80);
 
-      // Shield is Chrono Slot (AEGIS) ONLY! Elites drop +SHOT up to IN_RUN_SHOT_PICKUP_CAP (3/run), otherwise GEM!
-      // Spawned pickups bounce & roam inside the playfield for 12.5s so players actively chase them!
+      // Shield is Chrono Slot (AEGIS) ONLY! Elites drop +SHOT up to IN_RUN_SHOT_PICKUP_CAP (3/run),
+      // with a 4-elite bad-luck pity guarantee so players never suffer 0-drop streaks!
       if (e.role === 'elite' && this.balance.eliteDropsShotItem) {
         const canDropShot =
           s.player.upgrades.multishot < this.balance.maxMultishot &&
           s.shotPickups < IN_RUN_SHOT_PICKUP_CAP;
-        const dropShot = canDropShot && Math.random() * 100 < this.balance.shotDropChance;
+        s.elitesSinceShotDrop += 1;
+        const pityTriggered = s.elitesSinceShotDrop >= 4;
+        const dropShot =
+          canDropShot && (pityTriggered || Math.random() * 100 < this.balance.shotDropChance);
+        if (dropShot) {
+          s.elitesSinceShotDrop = 0;
+        }
         const ang = Math.random() * Math.PI * 2;
         const roamSpd = 75 + Math.random() * 40;
         s.pickups.push({
@@ -2245,6 +2269,38 @@ export class GameEngine {
         shape: 'ring',
       },
     );
+
+    if (p.lives <= 0 && p.revivesLeft > 0) {
+      // Dramatic Phoenix Resurrection! Clear ALL bullets, restore full starting lives, 3.2s invulnerability!
+      p.revivesLeft -= 1;
+      s.revivesUsed += 1;
+      p.lives = PLAYER_CONFIG.startingLives + getBonusLives(this.meta.accountUpgrades.maxLife ?? 0);
+      p.invulnTimer = 3.2;
+      s.hitstopTimer = 0.14;
+      this.addShake(0.55, 16);
+      this.sound.reviveFanfare();
+
+      // Clear every enemy bullet on screen into golden sparks!
+      for (const b of s.enemyBullets) {
+        this.spawnSpark(b.x, b.y, '#fde047', 2);
+      }
+      s.enemyBullets.length = 0;
+
+      // Golden resurrection shockwaves & radiance burst
+      s.bombWaves.push(
+        { x: p.x, y: p.y, radius: 18, maxRadius: 1450, life: 0.72, maxLife: 0.72 },
+        { x: p.x, y: p.y, radius: 10, maxRadius: 900, life: 0.48, maxLife: 0.48 },
+      );
+      this.spawnBurst(p.x, p.y, '#fde047', 42, 380);
+      this.spawnBurst(p.x, p.y, '#ffffff', 24, 260);
+      this.addFloatingText(
+        PLAYFIELD_LEFT + PLAYFIELD_WIDTH * 0.5,
+        GAME_HEIGHT * 0.36,
+        '🕊️ RESURRECTION!! 1회 부활 발동!!',
+        '#fde047',
+      );
+      return;
+    }
 
     if (p.lives <= 0) {
       // Fatal hit: begin dramatic glowing light -> dust disintegration sequence!
