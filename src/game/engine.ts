@@ -412,12 +412,13 @@ export class GameEngine {
             typeof parsed.stickAimSpeed === 'number'
               ? Math.max(10, Math.min(100, parsed.stickAimSpeed))
               : 50,
+          manualStickAim: parsed.manualStickAim !== false,
         };
       }
     } catch {
       // Ignore storage errors
     }
-    return { volume: 80, muted: false, screenShake: true, stickAimSpeed: 50 };
+    return { volume: 80, muted: false, screenShake: true, stickAimSpeed: 50, manualStickAim: true };
   }
 
   public updateSettings(next: Partial<GameSettings>): void {
@@ -833,8 +834,8 @@ export class GameEngine {
     p.x = Math.max(PLAYFIELD_LEFT + PLAYER_CONFIG.marginX, Math.min(GAME_WIDTH - PLAYER_CONFIG.marginX, nextX));
     p.y = Math.max(PLAYER_CONFIG.marginY, Math.min(GAME_HEIGHT - PLAYER_CONFIG.marginY, nextY));
 
-    // Aiming: Auto-target on mobile touch, Right Thumbstick on gamepad, or Mouse cursor on desktop
-    if (input.isTouchMode) {
+    // Aiming: Auto-target on mobile touch OR when manualStickAim is OFF; otherwise R-Stick or Mouse
+    if (input.isTouchMode || !this.settings.manualStickAim) {
       let nearest: Enemy | null = null;
       let bestDistSq = Infinity;
       for (const e of this.state.enemies) {

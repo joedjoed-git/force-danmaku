@@ -5,6 +5,7 @@ export interface GameSettings {
   muted: boolean;
   screenShake: boolean;
   stickAimSpeed: number; // 10..100 (default 50)
+  manualStickAim: boolean; // true = manual R-Stick/Mouse aim, false = auto-target nearest enemy
 }
 
 export type UpgradeId = 'bomb' | 'multishot' | 'drone';

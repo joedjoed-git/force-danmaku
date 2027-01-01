@@ -213,6 +213,7 @@ const optMute = document.getElementById('opt-mute') as HTMLInputElement;
 const optShake = document.getElementById('opt-shake') as HTMLInputElement;
 const optStickAim = document.getElementById('opt-stick-aim') as HTMLInputElement;
 const optStickAimVal = document.getElementById('opt-stick-aim-val')!;
+const optManualAim = document.getElementById('opt-manual-aim') as HTMLInputElement;
 
 type SubScreen = 'none' | 'stages' | 'witch' | 'options' | 'shop';
 let activeSubScreen: SubScreen = 'none';
@@ -759,6 +760,7 @@ function syncOptionsInputs(): void {
   optShake.checked = engine.settings.screenShake;
   optStickAim.value = String(engine.settings.stickAimSpeed);
   optStickAimVal.textContent = `${engine.settings.stickAimSpeed}%`;
+  optManualAim.checked = engine.settings.manualStickAim;
   input.setStickAimSpeed(engine.settings.stickAimSpeed);
 }
 
@@ -871,6 +873,11 @@ optMute.addEventListener('change', () => {
 
 optShake.addEventListener('change', () => {
   engine.updateSettings({ screenShake: optShake.checked });
+  engine.sound.uiClick();
+});
+
+optManualAim.addEventListener('change', () => {
+  engine.updateSettings({ manualStickAim: optManualAim.checked });
   engine.sound.uiClick();
 });
 
