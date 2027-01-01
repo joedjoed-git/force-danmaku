@@ -33,8 +33,6 @@ const uiShop = document.getElementById('ui-shop')!;
 const uiShopAccountLv = document.getElementById('ui-shop-account-lv')!;
 const uiShopCoins = document.getElementById('ui-shop-coins')!;
 const feShopGrid = document.getElementById('fe-shop-grid')!;
-const btnShopTabAccount = document.getElementById('btn-shop-tab-account')!;
-const btnShopTabWitches = document.getElementById('btn-shop-tab-witches')!;
 const uiStages = document.getElementById('ui-stages')!;
 const uiWitch = document.getElementById('ui-witch')!;
 const uiWitchStageBadge = document.getElementById('ui-witch-stage-badge')!;
@@ -59,9 +57,7 @@ const optStickAim = document.getElementById('opt-stick-aim') as HTMLInputElement
 const optStickAimVal = document.getElementById('opt-stick-aim-val')!;
 
 type SubScreen = 'none' | 'stages' | 'witch' | 'options' | 'shop';
-type ShopTab = 'account' | 'witches';
 let activeSubScreen: SubScreen = 'none';
-let activeShopTab: ShopTab = 'account';
 let pendingStageNumber = 1;
 let editorOpen = false;
 
@@ -84,7 +80,7 @@ function renderWitchSelectGrid(): void {
     btn.addEventListener('click', () => {
       const witchId = (btn.dataset.witch as WitchId) ?? 'witch_a';
       if (!engine.meta.unlockedWitches.includes(witchId)) {
-        openShop('witches');
+        openShop();
         return;
       }
       activeSubScreen = 'none';
@@ -93,84 +89,92 @@ function renderWitchSelectGrid(): void {
   });
 }
 
-function renderShopUI(): void {
+function renderShopUI(refocusSelector?: string): void {
   const lvInfo = getAccountLevelInfo(engine.meta.totalExp);
   uiShopAccountLv.textContent = `ACCOUNT LV.${lvInfo.level} (${lvInfo.currentXp}/${lvInfo.nextXp} EXP)`;
   uiShopCoins.textContent = `🪙 ${engine.meta.coins.toLocaleString()} COINS`;
-  btnShopTabAccount.classList.toggle('active', activeShopTab === 'account');
-  btnShopTabWitches.classList.toggle('active', activeShopTab === 'witches');
 
-  if (activeShopTab === 'account') {
-    feShopGrid.innerHTML = ACCOUNT_UPGRADE_DEFS.map((def) => {
-      const curLv = engine.meta.accountUpgrades[def.id] ?? 0;
-      const isMax = curLv >= def.maxLevel;
-      const cost = isMax ? 0 : def.costs[curLv] ?? 99999;
-      const canBuy = !isMax && engine.meta.coins >= cost;
-      return `
-        <div class="fe-shop-item">
-          <div>
-            <div class="fe-shop-item-top">
-              <span class="fe-shop-item-title">${def.icon} ${def.title}</span>
-              <span class="fe-shop-item-lv">Lv.${curLv}/${def.maxLevel}</span>
-            </div>
-            <div class="fe-shop-item-desc">${def.desc}<br /><strong style="color:#fde047">현재: ${def.formatValue(curLv)}</strong></div>
+  // Unified Full-Screen Tile View: Account Research (5 tiles) + Witches (4 tiles) together!
+  const researchTiles = ACCOUNT_UPGRADE_DEFS.map((def) => {
+    const curLv = engine.meta.accountUpgrades[def.id] ?? 0;
+    const isMax = curLv >= def.maxLevel;
+    const cost = isMax ? 0 : def.costs[curLv] ?? 99999;
+    const canBuy = !isMax && engine.meta.coins >= cost;
+    return `
+      <div class="fe-shop-item">
+        <div>
+          <span class="fe-shop-cat fe-shop-cat-research">계정 연구</span>
+          <div class="fe-shop-item-top">
+            <span class="fe-shop-item-title">${def.icon} ${def.title}</span>
+            <span class="fe-shop-item-lv">Lv.${curLv}/${def.maxLevel}</span>
           </div>
-          <button class="fe-shop-buy-btn" data-buy-account="${def.id}" ${canBuy ? '' : 'disabled'} type="button">
-            ${isMax ? 'MAX LEVEL' : `🪙 ${cost.toLocaleString()} COINS 강화`}
-          </button>
+          <div class="fe-shop-item-desc">${def.desc}<br /><strong style="color:#fde047">현재: ${def.formatValue(curLv)}</strong></div>
         </div>
-      `;
-    }).join('');
+        <button class="fe-shop-buy-btn" data-buy-account="${def.id}" ${canBuy ? '' : 'disabled'} type="button">
+          ${isMax ? 'MAX LEVEL' : `🪙 ${cost.toLocaleString()} 강화`}
+        </button>
+      </div>
+    `;
+  }).join('');
 
-    feShopGrid.querySelectorAll<HTMLButtonElement>('[data-buy-account]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.buyAccount as AccountUpgradeId;
-        if (engine.buyAccountUpgrade(id)) {
-          renderShopUI();
-          syncMetaTitleBar();
-        }
-      });
-    });
-  } else {
-    feShopGrid.innerHTML = WITCH_META_DEFS.map((w) => {
-      const unlocked = engine.meta.unlockedWitches.includes(w.id);
-      const curLv = engine.meta.witchLevels[w.id] ?? 1;
-      const isMax = curLv >= w.maxLevel;
-      const cost = unlocked ? getWitchUpgradeCost(curLv) : w.unlockCost;
-      const canAfford = unlocked ? !isMax && engine.meta.coins >= cost : engine.meta.coins >= cost;
-      const startShot = getWitchStartingShot(curLv);
-      const dmgPct = (curLv - 1) * 8;
-      return `
-        <div class="fe-shop-item ${unlocked ? '' : 'locked'}" style="border-color:${unlocked ? w.accent : ''}">
-          <div>
-            <div class="fe-shop-item-top">
-              <span class="fe-shop-item-title" style="color:${w.accent}">${w.name}</span>
-              <span class="fe-shop-item-lv">${unlocked ? `Lv.${curLv}/${w.maxLevel}` : 'LOCKED'}</span>
-            </div>
-            <div class="fe-shop-item-desc">
-              ${w.desc.replace(/\n/g, '<br />')}<br />
-              <strong style="color:#fde047">${unlocked ? `시작 ${startShot}발 · 화력 +${dmgPct}%` : `해금 필요: ${w.unlockCost} 🪙`}</strong>
-            </div>
+  const witchTiles = WITCH_META_DEFS.map((w) => {
+    const unlocked = engine.meta.unlockedWitches.includes(w.id);
+    const curLv = engine.meta.witchLevels[w.id] ?? 1;
+    const isMax = curLv >= w.maxLevel;
+    const cost = unlocked ? getWitchUpgradeCost(curLv) : w.unlockCost;
+    const canAfford = unlocked ? !isMax && engine.meta.coins >= cost : engine.meta.coins >= cost;
+    const startShot = getWitchStartingShot(curLv);
+    const dmgPct = (curLv - 1) * 8;
+    return `
+      <div class="fe-shop-item is-witch ${unlocked ? '' : 'locked'}" style="border-color:${unlocked ? w.accent : ''}">
+        <div>
+          <span class="fe-shop-cat fe-shop-cat-witch">마녀 해금 · 성장</span>
+          <div class="fe-shop-item-top">
+            <span class="fe-shop-item-title" style="color:${w.accent}">${w.name}</span>
+            <span class="fe-shop-item-lv">${unlocked ? `Lv.${curLv}/${w.maxLevel}` : 'LOCKED'}</span>
           </div>
-          <button class="fe-shop-buy-btn" data-witch-action="${unlocked ? 'upgrade' : 'unlock'}" data-witch-id="${w.id}" ${canAfford ? '' : 'disabled'} type="button">
-            ${!unlocked ? `🔓 🪙 ${cost.toLocaleString()} 해금` : isMax ? 'MAX LEVEL' : `🪙 ${cost.toLocaleString()} 레벨업`}
-          </button>
+          <div class="fe-shop-item-desc">
+            ${w.desc.replace(/\n/g, '<br />')}<br />
+            <strong style="color:#fde047">${unlocked ? `시작 ${startShot}발 · 화력 +${dmgPct}%` : `해금 필요: ${w.unlockCost} 🪙`}</strong>
+          </div>
         </div>
-      `;
-    }).join('');
+        <button class="fe-shop-buy-btn" data-witch-action="${unlocked ? 'upgrade' : 'unlock'}" data-witch-id="${w.id}" ${canAfford ? '' : 'disabled'} type="button">
+          ${!unlocked ? `🔓 🪙 ${cost.toLocaleString()} 해금` : isMax ? 'MAX LEVEL' : `🪙 ${cost.toLocaleString()} 레벨업`}
+        </button>
+      </div>
+    `;
+  }).join('');
 
-    feShopGrid.querySelectorAll<HTMLButtonElement>('[data-witch-action]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const action = btn.dataset.witchAction;
-        const id = btn.dataset.witchId as WitchId;
-        const ok = action === 'unlock' ? engine.unlockWitch(id) : engine.upgradeWitch(id);
-        if (ok) {
-          renderShopUI();
-          renderWitchSelectGrid();
-          syncMetaTitleBar();
-        }
-      });
+  feShopGrid.innerHTML = researchTiles + witchTiles;
+
+  feShopGrid.querySelectorAll<HTMLButtonElement>('[data-buy-account]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.buyAccount as AccountUpgradeId;
+      if (engine.buyAccountUpgrade(id)) {
+        renderShopUI(`[data-buy-account="${id}"]`);
+        syncMetaTitleBar();
+      }
     });
+  });
+
+  feShopGrid.querySelectorAll<HTMLButtonElement>('[data-witch-action]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const action = btn.dataset.witchAction;
+      const id = btn.dataset.witchId as WitchId;
+      const ok = action === 'unlock' ? engine.unlockWitch(id) : engine.upgradeWitch(id);
+      if (ok) {
+        renderShopUI(`[data-witch-id="${id}"]`);
+        renderWitchSelectGrid();
+        syncMetaTitleBar();
+      }
+    });
+  });
+
+  if (refocusSelector) {
+    const nextBtn = feShopGrid.querySelector<HTMLElement>(refocusSelector);
+    if (nextBtn && !(nextBtn as HTMLButtonElement).disabled) {
+      setUIFocus(nextBtn);
+    }
   }
 }
 
@@ -179,8 +183,7 @@ function syncMetaTitleBar(): void {
   uiTitleMetaBar.textContent = `ACCOUNT LV.${lvInfo.level} · 🪙 ${engine.meta.coins.toLocaleString()} COINS`;
 }
 
-function openShop(tab: ShopTab = 'account'): void {
-  activeShopTab = tab;
+function openShop(): void {
   renderShopUI();
   activeSubScreen = 'shop';
 }
@@ -296,17 +299,7 @@ document.getElementById('btn-title-start')?.addEventListener('click', () => {
 });
 
 document.getElementById('btn-title-shop')?.addEventListener('click', () => {
-  openShop('account');
-});
-
-btnShopTabAccount.addEventListener('click', () => {
-  activeShopTab = 'account';
-  renderShopUI();
-});
-
-btnShopTabWitches.addEventListener('click', () => {
-  activeShopTab = 'witches';
-  renderShopUI();
+  openShop();
 });
 
 document.getElementById('btn-shop-back')?.addEventListener('click', () => {
@@ -406,7 +399,7 @@ document.getElementById('btn-gameover-restart')?.addEventListener('click', () =>
 });
 
 document.getElementById('btn-gameover-shop')?.addEventListener('click', () => {
-  openShop('account');
+  openShop();
 });
 
 document.getElementById('btn-gameover-title')?.addEventListener('click', () => {
@@ -420,7 +413,7 @@ document.getElementById('btn-ending-replay')?.addEventListener('click', () => {
 });
 
 document.getElementById('btn-ending-shop')?.addEventListener('click', () => {
-  openShop('account');
+  openShop();
 });
 
 document.getElementById('btn-ending-title')?.addEventListener('click', () => {

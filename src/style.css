@@ -142,66 +142,77 @@ body {
   font-weight: 800;
 }
 
-.fe-shop-card {
-  width: min(95%, 680px);
-  max-height: 88%;
+.fe-overlay-fullscreen {
+  padding: 0;
+  background: rgba(6, 10, 22, 0.96);
+  backdrop-filter: blur(8px);
+}
+
+.fe-shop-fullscreen {
+  width: 100%;
+  height: 100%;
+  padding: 20px 28px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   overflow-y: auto;
-  align-items: stretch;
-  text-align: left;
-  gap: 12px;
 }
 
 .fe-shop-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
   flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+}
+
+.fe-shop-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fe-shop-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fe-shop-close-btn {
+  width: auto !important;
+  padding: 8px 16px !important;
 }
 
 .fe-coin-wallet {
-  padding: 7px 14px;
+  padding: 8px 16px;
   border-radius: 999px;
   background: rgba(250, 204, 21, 0.18);
   border: 1.5px solid #fde047;
   color: #fef08a;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 900;
 }
 
-.fe-shop-tabs {
+.fe-shop-tile-view {
+  flex: 1;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  align-content: start;
 }
 
-.fe-tab-btn {
-  padding: 9px 12px;
-  border-radius: 7px;
-  border: 1px solid #334155;
-  background: rgba(15, 23, 42, 0.85);
-  color: #94a3b8;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.fe-tab-btn.active {
-  border-color: #38bdf8;
-  background: rgba(14, 165, 233, 0.22);
-  color: #f8fafc;
-}
-
-.fe-shop-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
+@media (max-width: 980px) {
+  .fe-shop-tile-view {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 640px) {
-  .fe-shop-grid {
-    grid-template-columns: 1fr;
+  .fe-shop-tile-view {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -209,27 +220,55 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
-  padding: 12px;
-  border-radius: 8px;
-  background: rgba(15, 23, 42, 0.92);
-  border: 1px solid #334155;
+  gap: 10px;
+  padding: 14px 13px;
+  border-radius: 10px;
+  background: linear-gradient(160deg, rgba(15, 23, 42, 0.96), rgba(9, 14, 28, 0.96));
+  border: 1.5px solid #334155;
+  min-height: 185px;
+}
+
+.fe-shop-item.is-witch {
+  background: linear-gradient(160deg, rgba(24, 20, 48, 0.96), rgba(11, 15, 32, 0.96));
 }
 
 .fe-shop-item.locked {
-  border-color: rgba(148, 163, 184, 0.3);
-  background: rgba(15, 23, 42, 0.68);
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.65);
+}
+
+.fe-shop-cat {
+  display: inline-block;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-bottom: 6px;
+}
+
+.fe-shop-cat-witch {
+  background: rgba(192, 132, 252, 0.18);
+  color: #d8b4fe;
+}
+
+.fe-shop-cat-research {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
 }
 
 .fe-shop-item-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+  margin-bottom: 4px;
 }
 
 .fe-shop-item-title {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 800;
   color: #f8fafc;
 }
@@ -239,22 +278,24 @@ body {
   font-size: 11px;
   font-weight: 700;
   color: #38bdf8;
+  white-space: nowrap;
 }
 
 .fe-shop-item-desc {
-  font-size: 11.5px;
+  font-size: 11px;
   color: #94a3b8;
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 .fe-shop-buy-btn {
-  padding: 7px 10px;
+  width: 100%;
+  padding: 8px 8px;
   border-radius: 6px;
   border: 1px solid rgba(250, 204, 21, 0.65);
   background: rgba(202, 138, 4, 0.25);
   color: #fef08a;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 800;
   cursor: pointer;
 }

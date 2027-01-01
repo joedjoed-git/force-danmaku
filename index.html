@@ -33,22 +33,20 @@
           </div>
         </div>
 
-        <!-- Account & Witch Meta Upgrade Shop Overlay -->
-        <div id="ui-shop" class="fe-overlay hidden">
-          <div class="fe-card fe-shop-card">
+        <!-- Full-Screen Unified Account Research & Witch Tile Shop Overlay -->
+        <div id="ui-shop" class="fe-overlay fe-overlay-fullscreen hidden">
+          <div class="fe-shop-fullscreen">
             <div class="fe-shop-header">
-              <div>
+              <div class="fe-shop-title-group">
                 <div id="ui-shop-account-lv" class="fe-badge">ACCOUNT LV.1 (0/120 EXP)</div>
-                <h2 class="fe-heading">상점 &amp; 마녀 성장</h2>
+                <h2 class="fe-heading">마녀 연구소 &amp; 영구 강화</h2>
               </div>
-              <div id="ui-shop-coins" class="fe-coin-wallet">🪙 0 COINS</div>
+              <div class="fe-shop-header-right">
+                <div id="ui-shop-coins" class="fe-coin-wallet">🪙 0 COINS</div>
+                <button id="btn-shop-back" class="fe-btn fe-btn-ghost fe-shop-close-btn" type="button">← 뒤로</button>
+              </div>
             </div>
-            <div class="fe-shop-tabs">
-              <button id="btn-shop-tab-account" class="fe-tab-btn active" type="button">계정 영구 강화</button>
-              <button id="btn-shop-tab-witches" class="fe-tab-btn" type="button">마녀 해금 &amp; 성장</button>
-            </div>
-            <div id="fe-shop-grid" class="fe-shop-grid"></div>
-            <button id="btn-shop-back" class="fe-btn fe-btn-ghost" type="button">← 뒤로</button>
+            <div id="fe-shop-grid" class="fe-shop-tile-view"></div>
           </div>
         </div>
 
