@@ -378,8 +378,8 @@ function renderShopDetailPanel(): void {
     const cost = isMax ? 0 : def.costs[curLv] ?? 99999;
     const canBuy = !isMax && engine.meta.coins >= cost;
     const extraVisual =
-      def.id === 'maxLife'
-        ? renderHeartRowSvg(2 + Math.floor(curLv / 3), curLv % 3, !isMax)
+      def.id === 'revive'
+        ? renderHeartRowSvg(curLv >= 2 ? 2 : curLv === 1 ? 1 : 0, curLv === 0 ? 0 : curLv >= 3 ? 3 : 0, curLv === 0)
         : def.id === 'droneCount'
           ? renderDroneRowSvg(2 + Math.floor(curLv / 3), curLv % 3, !isMax)
           : '';

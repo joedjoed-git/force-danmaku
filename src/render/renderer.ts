@@ -1516,7 +1516,9 @@ export class GameRenderer {
     // 2) TOP: Vintage Pinned Polaroid Witch Portrait Frame (HP Reaction, Torn Clothes & Final Defeat Shred!)
     const isDefeated = !p.alive || Boolean(state.playerDeathSeq) || state.mode === 'gameover';
     const isHitReact = !isDefeated && (state.playerHitFlash > 0.1 || p.hitFlash > 0);
-    const isCritical = !isDefeated && p.lives <= 1;
+    // Once resurrected, keep battle-torn ('damaged') outfit for the rest of the run — no magical clean clothes!
+    const isRevivedTorn = !isDefeated && state.revivesUsed > 0;
+    const isCritical = !isDefeated && (p.lives <= 1 || isRevivedTorn);
     const portraitImg = this.assets.getWitchPortrait(
       p.witchId,
       isDefeated ? 'defeated' : isHitReact ? 'hit' : isCritical ? 'damaged' : 'healthy',
@@ -1607,7 +1609,11 @@ export class GameRenderer {
       ctx.fillText('💥 피격!! 옷이 찢어졌다!', cxMid, cardY + cardH - 11);
     } else if (isCritical) {
       ctx.fillStyle = '#9c2f24';
-      ctx.fillText(`⚠ 위기 상태 (HP ${Math.max(0, p.lives)} · 의상 손상)`, cxMid, cardY + cardH - 11);
+      const critLabel =
+        isRevivedTorn && p.lives > 1
+          ? `🕊️ 부활 항전 중 (HP ${p.lives} · 의상 손상)`
+          : `⚠ 위기 상태 (HP ${Math.max(0, p.lives)} · 의상 손상)`;
+      ctx.fillText(critLabel, cxMid, cardY + cardH - 11);
     } else if (isActive) {
       ctx.fillStyle = '#9c6314';
       ctx.fillText(`★ 크로노 버스트! (HP ${p.lives})`, cxMid, cardY + cardH - 11);

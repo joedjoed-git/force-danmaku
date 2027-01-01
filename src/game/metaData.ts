@@ -1,7 +1,6 @@
 import { WitchId } from './types';
 
 export type AccountUpgradeId =
-  | 'maxLife'
   | 'revive'
   | 'droneCount'
   | 'attackPower'
@@ -43,26 +42,18 @@ const META_STORAGE_KEY = 'force_danmaku_meta_v1';
 
 export const ACCOUNT_UPGRADE_DEFS: AccountUpgradeDef[] = [
   {
-    id: 'maxLife',
-    icon: '❤️',
-    title: '최대 생명력',
-    desc: '1→2→3단계 완성마다 시작 라이프 +1 (3Lv·6Lv)',
-    maxLevel: 6,
-    costs: [75, 130, 200, 300, 440, 620],
-    formatValue: (lv) => {
-      const bonus = Math.floor(lv / 3);
-      const step = lv % 3;
-      return lv >= 6 ? `+${bonus} LIFE (MAX)` : `+${bonus} LIFE (단계 ${step}/3)`;
-    },
-  },
-  {
     id: 'revive',
     icon: '🕊️',
     title: '불사조의 부활',
-    desc: '치명타 사망 시 1회 부활 + 화면 탄막 전체 소거 + 3.2초 무적',
-    maxLevel: 1,
-    costs: [320],
-    formatValue: (lv) => (lv >= 1 ? '1회 부활 활성 (MAX)' : '미해금 (0회)'),
+    desc: '2 HP 고정 · 사망 시 1회 부활 (Lv.1 HP 1 / Lv.2 풀회복 / Lv.3 풀회복+슬롯 100%)',
+    maxLevel: 3,
+    costs: [200, 380, 620],
+    formatValue: (lv) => {
+      if (lv <= 0) return '미해금 (부활 0회)';
+      if (lv === 1) return '1회 부활 · HP 1 + 탄막 소거';
+      if (lv === 2) return '1회 부활 · HP 2(풀) + 3.5초 무적';
+      return '1회 부활 · HP 2(풀) + 크로노 슬롯 100% (MAX)';
+    },
   },
   {
     id: 'droneCount',
@@ -163,7 +154,6 @@ export function createDefaultMeta(): MetaProgress {
     coins: 0,
     totalExp: 0,
     accountUpgrades: {
-      maxLife: 0,
       revive: 0,
       droneCount: 0,
       attackPower: 0,
@@ -238,8 +228,8 @@ export function getAccountLevelInfo(totalExp: number): {
   }
 }
 
-export function getBonusLives(maxLifeUpgradeLevel: number): number {
-  return Math.floor(Math.max(0, maxLifeUpgradeLevel) / 3);
+export function getBonusLives(_unused = 0): number {
+  return 0;
 }
 
 export function getSlotDroneCount(droneUpgradeLevel: number): number {

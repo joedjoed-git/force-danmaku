@@ -16,7 +16,6 @@ import {
   AccountUpgradeId,
   createDefaultMeta,
   getAccountLevelInfo,
-  getBonusLives,
   getSlotDroneCount,
   getWitchDamageMultiplier,
   getWitchStartingShot,
@@ -432,10 +431,10 @@ export class GameEngine {
     this.lastRunBankResult = null;
 
     // Apply persistent Account Upgrades & Witch Level bonuses!
+    // Base HP is strictly fixed at 2 HP so every hit & portrait damage state carries high tension!
     const witchLv = this.meta.witchLevels[chosenWitch] ?? 1;
-    this.state.player.lives =
-      PLAYER_CONFIG.startingLives + getBonusLives(this.meta.accountUpgrades.maxLife ?? 0);
-    this.state.player.revivesLeft = Math.max(0, this.meta.accountUpgrades.revive ?? 0);
+    this.state.player.lives = PLAYER_CONFIG.startingLives;
+    this.state.player.revivesLeft = (this.meta.accountUpgrades.revive ?? 0) >= 1 ? 1 : 0;
     this.state.player.upgrades.multishot = Math.min(
       this.balance.maxMultishot,
       getWitchStartingShot(witchLv),
@@ -2271,11 +2270,15 @@ export class GameEngine {
     );
 
     if (p.lives <= 0 && p.revivesLeft > 0) {
-      // Dramatic Phoenix Resurrection! Clear ALL bullets, restore full starting lives, 3.2s invulnerability!
+      // Dramatic 3-Tier Phoenix Resurrection!
+      // Lv.1: HP 1 + bullet clear + 3.0s invuln
+      // Lv.2: HP 2 (Full) + bullet clear + 3.5s invuln
+      // Lv.3: HP 2 (Full) + bullet clear + 3.5s invuln + Instant 100% Chrono Slot Spin!
+      const reviveLv = Math.max(1, this.meta.accountUpgrades.revive ?? 1);
       p.revivesLeft -= 1;
       s.revivesUsed += 1;
-      p.lives = PLAYER_CONFIG.startingLives + getBonusLives(this.meta.accountUpgrades.maxLife ?? 0);
-      p.invulnTimer = 3.2;
+      p.lives = reviveLv >= 2 ? PLAYER_CONFIG.startingLives : 1;
+      p.invulnTimer = reviveLv >= 2 ? 3.5 : 3.0;
       s.hitstopTimer = 0.14;
       this.addShake(0.55, 16);
       this.sound.reviveFanfare();
@@ -2293,10 +2296,20 @@ export class GameEngine {
       );
       this.spawnBurst(p.x, p.y, '#fde047', 42, 380);
       this.spawnBurst(p.x, p.y, '#ffffff', 24, 260);
+
+      let reviveBanner = '🕊️ RESURRECTION! (HP 1 · 기사회생!)';
+      if (reviveLv >= 3) {
+        reviveBanner = '🕊️ PHOENIX OVERDRIVE!! (HP 2 + SLOT 100%!)';
+        if (s.slot.phase === 'charging') {
+          this.addSlotGauge(100);
+        }
+      } else if (reviveLv >= 2) {
+        reviveBanner = '🕊️ FULL RESURRECTION!! (HP 2 회복!)';
+      }
       this.addFloatingText(
         PLAYFIELD_LEFT + PLAYFIELD_WIDTH * 0.5,
         GAME_HEIGHT * 0.36,
-        '🕊️ RESURRECTION!! 1회 부활 발동!!',
+        reviveBanner,
         '#fde047',
       );
       return;
