@@ -1,6 +1,6 @@
 import { SoundEngine } from './audio';
 import { BalanceConfig, computeBossBulletCount, loadBalance } from './balanceData';
-import { COLORS, FORCE_CONFIG, GAME_HEIGHT, GAME_WIDTH, getUpgradeCardRects, PLAYER_CONFIG } from './constants';
+import { COLORS, FORCE_CONFIG, GAME_HEIGHT, GAME_WIDTH, getUpgradeCardRects, PLAYER_CONFIG, PLAYFIELD_LEFT, PLAYFIELD_WIDTH } from './constants';
 import { loadMonsters, MonsterDef } from './monsterData';
 import {
   BulletTrack,
@@ -25,17 +25,52 @@ import {
   WitchId,
 } from './types';
 
-export const SLOT_SYMBOLS: SlotSymbolId[] = ['rapid', 'power', 'aegis', 'greed', 'seven'];
+export const SLOT_SYMBOLS: SlotSymbolId[] = ['bomb', 'rapid', 'power', 'aegis', 'seven'];
 
 export const SLOT_SYMBOL_META: Record<
   SlotSymbolId,
-  { icon: string; short: string; title: string; color: string; bg: string }
+  { icon: string; short: string; title: string; desc: string; color: string; bg: string }
 > = {
-  rapid: { icon: '🔥', short: 'RAPID', title: '연사 폭주', color: '#fb923c', bg: 'rgba(249, 115, 22, 0.24)' },
-  power: { icon: '⚡', short: 'POWER', title: '화력 증폭', color: '#facc15', bg: 'rgba(250, 204, 21, 0.24)' },
-  aegis: { icon: '🛡', short: 'AEGIS', title: '시간 감속·방어', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.24)' },
-  greed: { icon: '💎', short: 'FEVER', title: '황금 러시', color: '#34d399', bg: 'rgba(52, 211, 153, 0.24)' },
-  seven: { icon: '7', short: '777!', title: '777 잭팟', color: '#fb7185', bg: 'rgba(244, 63, 94, 0.28)' },
+  bomb: {
+    icon: '💣',
+    short: 'BOMB',
+    title: '대폭발 폭탄!!',
+    desc: '화면 탄막 소거 + 전체 폭격',
+    color: '#fb7185',
+    bg: 'rgba(244, 63, 94, 0.28)',
+  },
+  rapid: {
+    icon: '🔥',
+    short: 'RAPID',
+    title: '연사 폭주',
+    desc: '공격속도 대폭↑ + 발사체 +2',
+    color: '#fb923c',
+    bg: 'rgba(249, 115, 22, 0.24)',
+  },
+  power: {
+    icon: '⚡',
+    short: 'POWER',
+    title: '화력 증폭',
+    desc: '모든 공격 데미지 1.8배',
+    color: '#facc15',
+    bg: 'rgba(250, 204, 21, 0.24)',
+  },
+  aegis: {
+    icon: '🛡',
+    short: 'AEGIS',
+    title: '시간 감속·방어',
+    desc: '쉴드 완충 + 적 탄막 38% 감속',
+    color: '#38bdf8',
+    bg: 'rgba(56, 189, 248, 0.24)',
+  },
+  seven: {
+    icon: '7',
+    short: '777!',
+    title: '777 잭팟',
+    desc: '폭탄 + 연사 + 화력 1.6배',
+    color: '#e879f9',
+    bg: 'rgba(232, 121, 249, 0.28)',
+  },
 };
 
 const SLOT_BINGO_LINES: [number, number, number][] = [
@@ -53,8 +88,8 @@ function createInitialSlotState(): SlotMachineState {
   return {
     phase: 'charging',
     gauge: 0,
-    grid: ['rapid', 'power', 'seven', 'aegis', 'seven', 'greed', 'seven', 'power', 'rapid'],
-    targetGrid: ['rapid', 'power', 'seven', 'aegis', 'seven', 'greed', 'seven', 'power', 'rapid'],
+    grid: ['bomb', 'power', 'seven', 'aegis', 'seven', 'rapid', 'seven', 'power', 'bomb'],
+    targetGrid: ['bomb', 'power', 'seven', 'aegis', 'seven', 'rapid', 'seven', 'power', 'bomb'],
     spinTimer: 0,
     spinDuration: 1.75,
     tickTimer: 0,
@@ -69,10 +104,10 @@ function createInitialSlotState(): SlotMachineState {
 
 function pickWeightedSlotSymbol(): SlotSymbolId {
   const r = Math.random();
-  if (r < 0.25) return 'rapid';
-  if (r < 0.5) return 'power';
-  if (r < 0.7) return 'aegis';
-  if (r < 0.9) return 'greed';
+  if (r < 0.24) return 'bomb';
+  if (r < 0.48) return 'rapid';
+  if (r < 0.7) return 'power';
+  if (r < 0.9) return 'aegis';
   return 'seven';
 }
 
@@ -210,9 +245,9 @@ export function createInitialState(
 
 export function getWitchBGrowth(level: number): { straight: number; lasers: number } {
   const lv = Math.max(1, Math.round(level));
-  // Auxiliary curved tracking lasers unlock at Lv 4, 7, 10, 13 (max 4); straight shots cap at 10!
-  const lasers = Math.min(4, Math.floor((lv - 1) / 3));
-  const straight = Math.min(10, lv - lasers);
+  // Scales cleanly up to Lv 20: auxiliary tracking lasers unlock every 3 levels (max 5), straight shots up to 15!
+  const lasers = Math.min(5, Math.floor((lv - 1) / 3));
+  const straight = Math.min(15, lv - lasers);
   return { straight, lasers };
 }
 
@@ -473,7 +508,16 @@ export class GameEngine {
         s.bossSpawned = true;
       }
 
-      const count = Math.max(1, ev.count);
+      let count = Math.max(1, ev.count);
+      if (def.role !== 'boss') {
+        const scale = this.balance.enemySpawnCountScale;
+        if (count === 1 && def.role === 'normal' && scale > 1) {
+          // For single-enemy normal spawns, add +1 on 25% of waves so overall volume rises by 1.25x
+          count = s.stageEventIndex % 4 === 0 ? 2 : 1;
+        } else {
+          count = Math.max(1, Math.round(count * scale));
+        }
+      }
       for (let i = 0; i < count; i++) {
         const sx = ev.spawnX + i * ev.spacingX;
         const sy = Math.max(50, Math.min(GAME_HEIGHT - 50, ev.spawnY + i * ev.spacingY));
@@ -495,18 +539,13 @@ export class GameEngine {
       p.hitFlash = Math.max(0, p.hitFlash - dt);
     }
 
-    // Slow passive natural Bomb gauge recharge (boosted 2.5x during GREED/FEVER slot buff!)
-    const bombRateMult =
-      (1 + (p.upgrades.bombRateLevel - 1) * 0.25) * (this.hasSlotBuff('greed') ? 2.5 : 1);
-    p.bombGauge = Math.min(100, p.bombGauge + this.balance.bombPassiveRate * bombRateMult * dt);
-
     const speed = PLAYER_CONFIG.normalSpeed;
 
     p.vx = input.moveX * speed;
     p.vy = input.moveY * speed;
     const nextX = p.x + p.vx * dt + input.touchMoveDx * 1.08;
     const nextY = p.y + p.vy * dt + input.touchMoveDy * 1.08;
-    p.x = Math.max(PLAYER_CONFIG.marginX, Math.min(GAME_WIDTH - PLAYER_CONFIG.marginX, nextX));
+    p.x = Math.max(PLAYFIELD_LEFT + PLAYER_CONFIG.marginX, Math.min(GAME_WIDTH - PLAYER_CONFIG.marginX, nextX));
     p.y = Math.max(PLAYER_CONFIG.marginY, Math.min(GAME_HEIGHT - PLAYER_CONFIG.marginY, nextY));
 
     // Aiming: Auto-target on mobile touch, Right Thumbstick on gamepad, or Mouse cursor on desktop
@@ -514,7 +553,7 @@ export class GameEngine {
       let nearest: Enemy | null = null;
       let bestDistSq = Infinity;
       for (const e of this.state.enemies) {
-        if (e.x > GAME_WIDTH + 30 || e.x < -30) continue;
+        if (e.x > GAME_WIDTH + 30 || e.x < PLAYFIELD_LEFT - 30) continue;
         const ex = e.x - p.x;
         const ey = e.y - p.y;
         const dSq = ex * ex + ey * ey;
@@ -540,18 +579,13 @@ export class GameEngine {
       p.autoTargetActive = false;
       p.aimAngle = input.gamepadAimAngle;
       const reticleDist = 210;
-      p.aimX = Math.max(20, Math.min(GAME_WIDTH - 20, p.x + Math.cos(p.aimAngle) * reticleDist));
+      p.aimX = Math.max(PLAYFIELD_LEFT + 20, Math.min(GAME_WIDTH - 20, p.x + Math.cos(p.aimAngle) * reticleDist));
       p.aimY = Math.max(20, Math.min(GAME_HEIGHT - 20, p.y + Math.sin(p.aimAngle) * reticleDist));
     } else {
       p.autoTargetActive = false;
-      p.aimX = input.mouseX;
+      p.aimX = Math.max(PLAYFIELD_LEFT + 8, input.mouseX);
       p.aimY = input.mouseY;
       p.aimAngle = Math.atan2(p.aimY - p.y, p.aimX - p.x);
-    }
-
-    // Bomb trigger (only when Bomb gauge is 100% charged!)
-    if (input.bombJustPressed && p.bombGauge >= 100) {
-      this.triggerBomb();
     }
 
     // Always-on Witch primary shot (accelerated during RAPID or 777 slot buff!)
@@ -744,9 +778,9 @@ export class GameEngine {
         const dy = p.y - item.y;
         const dist = Math.hypot(dx, dy);
 
-        // Gentle magnet pull when near player (full-screen magnet during GREED/FEVER buff!)
-        const magnetRange = this.hasSlotBuff('greed') ? 1600 : 135;
-        const magnetSpeed = this.hasSlotBuff('greed') ? 540 : 330;
+        // Gentle magnet pull when near player
+        const magnetRange = 150;
+        const magnetSpeed = 360;
         if (dist < magnetRange && dist > 1) {
           item.x += (dx / dist) * magnetSpeed * dt;
           item.y += (dy / dist) * magnetSpeed * dt;
@@ -754,8 +788,8 @@ export class GameEngine {
 
         if (dist < 30) {
           this.sound.pickup();
-          this.addSlotGauge(22);
           if (item.kind === 'shield') {
+            this.addSlotGauge(15);
             const f = s.force;
             const wasActive = f.active;
             if (!f.active) {
@@ -774,11 +808,14 @@ export class GameEngine {
               '#fbbf24',
             );
           } else if (item.kind === 'gem' || p.upgrades.multishot >= this.balance.maxMultishot) {
+            // GEM gives huge +35% 777 Slot charge + bonus score!
+            this.addSlotGauge(35);
             const bonus = this.balance.gemBonusScore;
             s.score += bonus;
             this.spawnBurst(item.x, item.y, '#fbbf24', 18, 220);
-            this.addFloatingText(p.x, p.y - 34, `GEM +${bonus.toLocaleString()}!`, '#fde047');
+            this.addFloatingText(p.x, p.y - 34, `GEM +${bonus.toLocaleString()} · SLOT +35%!`, '#fde047');
           } else {
+            this.addSlotGauge(15);
             p.upgrades.multishot += 1;
             this.spawnBurst(item.x, item.y, '#38bdf8', 14, 180);
             this.addFloatingText(
@@ -792,7 +829,7 @@ export class GameEngine {
         }
       }
 
-      if (item.x < -40 || item.age > 18) continue;
+      if (item.x < PLAYFIELD_LEFT - 30 || item.age > 18) continue;
       remaining.push(item);
     }
     s.pickups = remaining;
@@ -854,9 +891,9 @@ export class GameEngine {
       {
         id: 'bomb',
         keyLabel: '1',
-        title: '폭탄 획득',
-        subtitle: `BOMB 100% 완충 + 충전속도 Lv.${u.bombRateLevel + 1}`,
-        desc: '봄 게이지를 즉시 100% 완충하고\n자연·처치 충전 속도가 +25% 상승합니다.',
+        title: '아르카나 릴 가속',
+        subtitle: `SLOT 충전 속도 Lv.${u.bombRateLevel + 1} (+25%)`,
+        desc: '3×3 아르카나 릴의 자연 충전 및\n공격·처치·보석 충전 속도가 +25% 상승합니다.',
         accent: '#f43f5e',
         currentLevel: u.bombRateLevel,
       },
@@ -965,8 +1002,8 @@ export class GameEngine {
     const p = s.player;
 
     if (id === 'bomb') {
-      p.bombGauge = 100;
       p.upgrades.bombRateLevel += 1;
+      this.addSlotGauge(40);
     } else if (id === 'multishot') {
       if (p.upgrades.multishot < this.balance.maxMultishot) {
         p.upgrades.multishot += 1;
@@ -1008,40 +1045,49 @@ export class GameEngine {
     this.addFloatingText(GAME_WIDTH * 0.5, GAME_HEIGHT * 0.36, `STAGE ${s.stageNumber} START!`, '#38bdf8');
   }
 
-  private triggerBomb(): void {
+  private triggerSlotBomb(label = '💣 BINGO BOMB!! 빠방!!'): void {
     const s = this.state;
     const p = s.player;
-    p.bombGauge = 0;
-    p.invulnTimer = Math.max(p.invulnTimer, 2.2);
+    p.invulnTimer = Math.max(p.invulnTimer, 2.0);
 
-    s.bombWaves.push({
-      x: p.x,
-      y: p.y,
-      radius: 20,
-      maxRadius: 1500,
-      life: 0.65,
-      maxLife: 0.65,
-    });
+    s.bombWaves.push(
+      {
+        x: p.x,
+        y: p.y,
+        radius: 24,
+        maxRadius: 1500,
+        life: 0.72,
+        maxLife: 0.72,
+      },
+      {
+        x: p.x,
+        y: p.y,
+        radius: 10,
+        maxRadius: 960,
+        life: 0.5,
+        maxLife: 0.5,
+      },
+    );
 
     // Clear all enemy bullets into score!
     const cleared = s.enemyBullets.length;
     for (const b of s.enemyBullets) {
-      this.spawnSpark(b.x, b.y, '#38bdf8', 2);
+      this.spawnSpark(b.x, b.y, '#fb7185', 2);
     }
     s.enemyBullets.length = 0;
 
     if (cleared > 0) {
-      const bonus = cleared * 50;
+      const bonus = cleared * 60;
       s.score += bonus;
-      this.addFloatingText(p.x, p.y - 36, `BULLET CANCEL +${bonus}`, '#38bdf8');
     }
+    this.addFloatingText(PLAYFIELD_LEFT + PLAYFIELD_WIDTH * 0.5, GAME_HEIGHT * 0.34, label, '#fda4af');
 
-    // Damage all enemies on screen
+    // Heavy blast damage to all enemies on screen
     for (const e of s.enemies) {
-      this.damageEnemy(e, 220);
+      this.damageEnemy(e, 320);
     }
 
-    this.addShake(0.45, 11);
+    this.addShake(0.55, 16);
     this.sound.bomb();
   }
 
@@ -1492,9 +1538,9 @@ export class GameEngine {
     px: number,
     py: number,
   ): void {
-    // Stage 2, 3+ escalates Boss bullet volume progressively via BalanceConfig,
-    // while enforcing minimum PC-hitbox clearance between adjacent Boss bullets!
-    let count = Math.max(1, Math.round(track.count));
+    // Apply global -30% enemy danmaku density scale (enemyBulletDensityScale = 0.70)
+    const density = Math.max(0.25, this.balance.enemyBulletDensityScale);
+    let count = Math.max(1, Math.round(track.count * density));
     let effectiveSpreadDeg = track.spreadDeg;
     const bulletRadius = Math.max(3, Math.round(track.radius * this.balance.enemyBulletSizeScale));
     if (e.role === 'boss') {
@@ -1561,7 +1607,7 @@ export class GameEngine {
     }
     e.hp -= amount;
     e.hitFlash = 0.06;
-    this.addSlotGauge(Math.min(4.5, amount * 0.14));
+    this.addSlotGauge(Math.min(5.0, amount * 0.16));
 
     if (e.hp <= 0) {
       // Boss phase transition -> enter invulnerable Transformation Sequence!
@@ -1574,10 +1620,7 @@ export class GameEngine {
         e.patternStep = 0;
         e.patternFrame = 0;
         e.fireTimer = 1.0;
-        this.state.player.bombGauge = Math.min(
-          100,
-          this.state.player.bombGauge + this.balance.bombGainBoss,
-        );
+        this.addSlotGauge(this.balance.bombGainBoss);
         this.cancelAllEnemyBullets(100);
         this.addShake(0.45, 11);
         this.sound.bossPhaseBreak();
@@ -1587,32 +1630,38 @@ export class GameEngine {
         return;
       }
 
-      // Destroyed — charge Bomb gauge by monster role via BalanceConfig
+      // Destroyed — big jump to 3x3 Slot Gauge based on enemy role!
       const s = this.state;
-      const bombRateMult =
-        (1 + (s.player.upgrades.bombRateLevel - 1) * 0.25) * (this.hasSlotBuff('greed') ? 2.5 : 1);
-      const baseBombGain =
+      const killSlotGain =
         e.role === 'normal'
           ? this.balance.bombGainNormal
           : e.role === 'elite'
             ? this.balance.bombGainElite
             : this.balance.bombGainBoss;
-      s.player.bombGauge = Math.min(100, s.player.bombGauge + baseBombGain * bombRateMult);
-      if (this.hasSlotBuff('greed')) {
-        s.score += Math.round(e.score * 1.5); // Extra +1.5x (total 2.5x score!) during FEVER
-      }
+      this.addSlotGauge(killSlotGain);
 
-      // Elite enemies drop SHIELD at configured probability (default 10%), otherwise +SHOT (or GEM at max)!
+      // Elite drops: 10% SHIELD, 45% +SHOT (lowered frequency!), 45% GEM (big Slot boost!)
       if (e.role === 'elite' && this.balance.eliteDropsShotItem) {
-        const dropShield =
-          this.balance.shieldMaxHp > 0 && Math.random() * 100 < this.balance.shieldDropChance;
+        const roll = Math.random() * 100;
+        const dropShield = this.balance.shieldMaxHp > 0 && roll < this.balance.shieldDropChance;
         const isMax = s.player.upgrades.multishot >= this.balance.maxMultishot;
+        const dropShot = !dropShield && !isMax && roll < this.balance.shieldDropChance + this.balance.shotDropChance;
         s.pickups.push({
           x: e.x,
           y: e.y,
           vx: -72,
           vy: 0,
-          kind: dropShield ? 'shield' : isMax ? 'gem' : 'shot',
+          kind: dropShield ? 'shield' : dropShot ? 'shot' : 'gem',
+          age: 0,
+        });
+      } else if (e.role === 'normal' && Math.random() < 0.12) {
+        // Normal enemies occasionally drop a GEM to fuel the 3x3 Slot!
+        s.pickups.push({
+          x: e.x,
+          y: e.y,
+          vx: -68,
+          vy: 0,
+          kind: 'gem',
           age: 0,
         });
       }
@@ -1755,10 +1804,10 @@ export class GameEngine {
       }
       b.age += dt;
 
-      // Stay alive until completely outside the screen (with generous margin for larger bullets)
+      // Stay alive until completely outside the playfield
       const margin = Math.round(b.radius * 2) + 24;
       if (
-        b.x < -margin ||
+        b.x < PLAYFIELD_LEFT - margin ||
         b.x > GAME_WIDTH + margin ||
         b.y < -margin ||
         b.y > GAME_HEIGHT + margin ||
@@ -2116,9 +2165,10 @@ export class GameEngine {
     const slot = s.slot;
     if (!s.player.alive || slot.phase !== 'charging' || amount <= 0) return;
 
-    slot.gauge = Math.min(100, slot.gauge + amount);
+    const rateMult = 1 + (s.player.upgrades.bombRateLevel - 1) * 0.25;
+    slot.gauge = Math.min(100, slot.gauge + amount * rateMult);
     if (slot.gauge >= 100) {
-      // Trigger 3x3 777 Slot Spin!
+      // Trigger 3x3 Arcana Reel Spin!
       slot.phase = 'spinning';
       slot.spinTimer = 0;
       slot.spinDuration = 1.75;
@@ -2127,7 +2177,7 @@ export class GameEngine {
       slot.bingoLines = [];
       slot.activeBuffs = [];
       slot.targetGrid = generateSlotTargetGrid();
-      this.addFloatingText(s.player.x, s.player.y - 44, '777 SLOT SPIN!!', '#fde047');
+      this.addFloatingText(s.player.x, s.player.y - 44, 'ARCANA REEL SPIN!!', '#fde047');
     }
   }
 
@@ -2136,6 +2186,14 @@ export class GameEngine {
     const slot = s.slot;
     if (slot.bingoFlash > 0) {
       slot.bingoFlash = Math.max(0, slot.bingoFlash - dt * 1.4);
+    }
+
+    if (slot.phase === 'charging') {
+      // Slow natural passive recharge so survival ("존버") steadily builds toward the next 777 spin!
+      if (s.player.alive && !s.playerDeathSeq) {
+        this.addSlotGauge(this.balance.bombPassiveRate * dt);
+      }
+      return;
     }
 
     if (slot.phase === 'spinning') {
@@ -2173,7 +2231,7 @@ export class GameEngine {
         }
       }
 
-      // Finish spin -> evaluate 3x3 Bingo lines & grant timed abilities!
+      // Finish spin -> evaluate 3x3 Bingo lines & grant timed/instant abilities!
       if (slot.spinTimer >= slot.spinDuration) {
         for (let i = 0; i < 9; i++) {
           slot.grid[i] = slot.targetGrid[i];
@@ -2191,16 +2249,21 @@ export class GameEngine {
 
         if (uniqueBuffs.length > 0) {
           slot.activeBuffs = uniqueBuffs;
-          slot.buffDuration = 12 + Math.max(0, lines.length - 1) * 3;
+          const isBombOnly = uniqueBuffs.length === 1 && uniqueBuffs[0] === 'bomb';
+          slot.buffDuration = isBombOnly ? 2.6 : 12 + Math.max(0, lines.length - 1) * 3;
           slot.buffTimer = slot.buffDuration;
           slot.phase = 'active';
           slot.bingoFlash = 1.0;
 
           const isSeven = uniqueBuffs.includes('seven');
+          const hasBomb = uniqueBuffs.includes('bomb');
           this.sound.slotBingo(lines.length, isSeven);
-          this.spawnBurst(s.player.x, s.player.y, isSeven ? '#f43f5e' : '#fde047', 26, 260);
+          this.spawnBurst(s.player.x, s.player.y, isSeven ? '#e879f9' : '#fde047', 26, 260);
 
-          // Instant activation perks for AEGIS (shield boost) & SEVEN (jackpot bullet cancel + bomb charge)
+          // Instant activation effects: BOMB detonates immediately ("빠방!!"), AEGIS refills shield, 777 triggers Jackpot Bomb!
+          if (hasBomb || isSeven) {
+            this.triggerSlotBomb(isSeven ? '★ 777 JACKPOT BOMB!! 빠방!! ★' : '💣 BINGO BOMB!! 빠방!!');
+          }
           if (uniqueBuffs.includes('aegis')) {
             const f = s.force;
             if (!f.active) {
@@ -2212,22 +2275,16 @@ export class GameEngine {
             f.maxHp = Math.max(1, this.balance.shieldMaxHp);
             f.hp = f.maxHp;
           }
-          if (isSeven) {
-            this.cancelAllEnemyBullets(80);
-            s.player.bombGauge = Math.min(100, s.player.bombGauge + 35);
-            this.addShake(0.35, 10);
-          }
 
           const titles = uniqueBuffs.map((b) => SLOT_SYMBOL_META[b].title).join(' + ');
           const prefix = lines.length >= 2 ? `★★ ${lines.length}LINE BINGO! ` : '★ BINGO! ';
           this.addFloatingText(
-            GAME_WIDTH * 0.5,
-            GAME_HEIGHT * 0.28,
-            `${prefix}${titles} (${slot.buffDuration}s) ★`,
-            isSeven ? '#fda4af' : '#fde047',
+            PLAYFIELD_LEFT + PLAYFIELD_WIDTH * 0.5,
+            GAME_HEIGHT * 0.25,
+            isBombOnly ? `${prefix}${titles} ★` : `${prefix}${titles} (${slot.buffDuration}s) ★`,
+            isSeven ? '#f0abfc' : '#fde047',
           );
         } else {
-          // Fallback: return immediately to charging
           slot.phase = 'charging';
           slot.gauge = 0;
         }
@@ -2241,7 +2298,7 @@ export class GameEngine {
         slot.bingoLines = [];
         slot.activeBuffs = [];
         this.sound.slotExpire();
-        this.addFloatingText(s.player.x, s.player.y - 36, 'SLOT BUFF END — RECHARGE!', '#94a3b8');
+        this.addFloatingText(s.player.x, s.player.y - 36, 'REEL READY — RECHARGE!', '#94a3b8');
       }
     }
   }

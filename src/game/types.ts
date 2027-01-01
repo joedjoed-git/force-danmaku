@@ -282,7 +282,7 @@ export interface PlayerDeathSeq {
   dust: PlayerDeathDust[];
 }
 
-export type SlotSymbolId = 'rapid' | 'power' | 'aegis' | 'greed' | 'seven';
+export type SlotSymbolId = 'bomb' | 'rapid' | 'power' | 'aegis' | 'seven';
 
 export type SlotPhase = 'charging' | 'spinning' | 'active';
 

@@ -1,18 +1,20 @@
 export const GAME_WIDTH = 1280;
 export const GAME_HEIGHT = 720;
+export const SIDEBAR_WIDTH = 220;
+export const PLAYFIELD_LEFT = SIDEBAR_WIDTH;
+export const PLAYFIELD_WIDTH = GAME_WIDTH - SIDEBAR_WIDTH;
 export const FIXED_DT = 1 / 60;
 export const MAX_STAGES = 10;
 
 export const PLAYER_CONFIG = {
-  startX: 180,
+  startX: PLAYFIELD_LEFT + 140,
   startY: GAME_HEIGHT / 2,
   normalSpeed: 430,
   hitboxRadius: 5.3, // 1.5x enlarged hitbox (was 3.5px)
   grazeRadius: 28,
   visualRadius: 18,
   fireInterval: 0.068, // Rapid arcade fire
-  maxMultishot: 15, // Maximum player projectile count
-  bombPassiveRate: 1.2, // Slow natural bomb recharge (% per second)
+  maxMultishot: 20, // Maximum player projectile count (raised to 20)
   invulnDuration: 2.4,
   startingLives: 3,
   marginX: 28,
@@ -24,7 +26,7 @@ export const FORCE_CONFIG = {
   attachOffsetX: 40, // Front/rear attach distance from player
   launchSpeed: 760,
   recallSpeed: 680,
-  floatTargetX: 520, // Where launched Force slows to a hover
+  floatTargetX: PLAYFIELD_LEFT + 340, // Where launched Force slows to a hover
   fireInterval: 0.14,
   contactDamagePerSec: 120,
 } as const;

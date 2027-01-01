@@ -131,6 +131,7 @@ export class BalanceModal {
       return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
     };
     this.config = {
+      ...this.config,
       maxStages: Math.round(num('#bal-max-stages', 10, 2, 30)),
       normalHpMin: num('#bal-n-min', 1.5, 0.5, 10),
       normalHpMax: num('#bal-n-max', 1.95, 0.5, 10),
@@ -141,15 +142,15 @@ export class BalanceModal {
       bossBulletBoostPerStage: num('#bal-boss-boost', 0.3, 0, 2),
       enemyBulletSpeedScale: num('#bal-spd-scale', 1.0, 0.2, 3),
       enemyBulletSizeScale: num('#bal-size-scale', 1.0, 0.5, 3),
-      maxMultishot: Math.round(num('#bal-max-shot', 15, 1, 30)),
+      maxMultishot: Math.round(num('#bal-max-shot', 20, 1, 30)),
       eliteDropsShotItem: this.q('#bal-elite-drop').checked,
       shieldMaxHp: Math.round(num('#bal-shield-hp', 3, 0, 100)),
       shieldDropChance: Math.round(num('#bal-shield-rate', 10, 0, 100)),
       gemBonusScore: Math.round(num('#bal-gem-score', 10000, 500, 100000)),
-      bombPassiveRate: num('#bal-bomb-passive', 1.2, 0, 10),
-      bombGainNormal: Math.round(num('#bal-bomb-n', 5, 0, 100)),
-      bombGainElite: Math.round(num('#bal-bomb-e', 10, 0, 100)),
-      bombGainBoss: Math.round(num('#bal-bomb-b', 20, 0, 100)),
+      bombPassiveRate: num('#bal-bomb-passive', 2.8, 0, 10),
+      bombGainNormal: Math.round(num('#bal-bomb-n', 12, 0, 100)),
+      bombGainElite: Math.round(num('#bal-bomb-e', 26, 0, 100)),
+      bombGainBoss: Math.round(num('#bal-bomb-b', 45, 0, 100)),
     };
   }
 }

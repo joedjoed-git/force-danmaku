@@ -4,7 +4,6 @@ import { InputState } from './types';
 const STICK_MOVE_DEADZONE = 0.18;
 const STICK_AIM_DEADZONE = 0.22;
 const STICK_NAV_THRESHOLD = 0.55;
-const TRIGGER_THRESHOLD = 0.35;
 
 // Repeat timing for holding WASD / D-pad / Left Stick in menus
 const NAV_INITIAL_DELAY = 0.32;
@@ -31,7 +30,6 @@ export class InputManager {
   private justPressed = new Set<string>();
   private mouseLeft = false;
   private mouseLeftJustPressed = false;
-  private mouseRightJustPressed = false;
   private mouseMiddleJustPressed = false;
   private mouseX = GAME_WIDTH * 0.65;
   private mouseY = GAME_HEIGHT * 0.5;
@@ -41,7 +39,6 @@ export class InputManager {
   private gamepadAimMode = false;
   private gamepadAimAngle = 0;
   private stickAimSpeed = 50; // 10..100 configurable from settings
-  private prevGpBomb = false;
   private prevGpPause = false;
   private prevGpSelect = false;
   private prevGpBack = false;
@@ -61,7 +58,6 @@ export class InputManager {
   private touchMoveDy = 0;
 
   private touchForceJustPressed = false;
-  private touchBombJustPressed = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -127,9 +123,6 @@ export class InputManager {
 
     bindTap('btn-force', () => {
       this.touchForceJustPressed = true;
-    });
-    bindTap('btn-bomb', () => {
-      this.touchBombJustPressed = true;
     });
   }
 
@@ -206,7 +199,6 @@ export class InputManager {
       this.mouseMiddleJustPressed = true;
     } else if (e.button === 2) {
       e.preventDefault();
-      this.mouseRightJustPressed = true;
     }
   };
 
@@ -246,7 +238,6 @@ export class InputManager {
     this.justPressed.clear();
     this.mouseLeft = false;
     this.mouseLeftJustPressed = false;
-    this.mouseRightJustPressed = false;
     this.mouseMiddleJustPressed = false;
     this.activeMoveTouchId = null;
     this.navHeldDir = null;
@@ -296,7 +287,6 @@ export class InputManager {
     let gpStickLeft = false;
     let gpStickRight = false;
 
-    let gpBombJustPressed = false;
     let gpPauseJustPressed = false;
     let gpSelectJustPressed = false;
     let gpBackJustPressed = false;
@@ -350,12 +340,6 @@ export class InputManager {
       gpDpadLeft = Boolean(gp.buttons[14]?.pressed);
       gpDpadRight = Boolean(gp.buttons[15]?.pressed);
 
-      // Right Trigger (button 7) -> Bomb
-      const rt = gp.buttons[7];
-      const gpBombNow = Boolean(rt && (rt.pressed || rt.value > TRIGGER_THRESHOLD));
-      gpBombJustPressed = gpBombNow && !this.prevGpBomb;
-      this.prevGpBomb = gpBombNow;
-
       // Menu / Start Button (button 9) -> Pause / Menu
       const gpPauseNow = Boolean(gp.buttons[9]?.pressed);
       gpPauseJustPressed = gpPauseNow && !this.prevGpPause;
@@ -376,7 +360,6 @@ export class InputManager {
       gpForceJustPressed = gpForceNow && !this.prevGpForce;
       this.prevGpForce = gpForceNow;
     } else {
-      this.prevGpBomb = false;
       this.prevGpPause = false;
       this.prevGpSelect = false;
       this.prevGpBack = false;
@@ -472,11 +455,7 @@ export class InputManager {
         this.mouseMiddleJustPressed ||
         this.touchForceJustPressed ||
         gpForceJustPressed,
-      bombJustPressed:
-        jp(['KeyV', 'KeyB']) ||
-        this.mouseRightJustPressed ||
-        this.touchBombJustPressed ||
-        gpBombJustPressed,
+      bombJustPressed: false, // Manual Bomb removed — Bomb now triggers via 3x3 Arcana Reel Bingo!
       pauseJustPressed: jp(['Escape', 'KeyP']) || gpPauseJustPressed,
       restartJustPressed: jp(['KeyR']),
       muteJustPressed: jp(['KeyM']),
@@ -486,10 +465,8 @@ export class InputManager {
     this.justPressed.clear();
     this.mouseMoved = false;
     this.mouseLeftJustPressed = false;
-    this.mouseRightJustPressed = false;
     this.mouseMiddleJustPressed = false;
     this.touchForceJustPressed = false;
-    this.touchBombJustPressed = false;
     this.touchMoveDx = 0;
     this.touchMoveDy = 0;
     return state;

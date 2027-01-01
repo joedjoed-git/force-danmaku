@@ -268,7 +268,6 @@ document.getElementById('btn-ending-title')?.addEventListener('click', () => {
 });
 
 const btnForce = document.getElementById('btn-force');
-const btnBomb = document.getElementById('btn-bomb');
 const mobileControls = document.getElementById('mobile-controls');
 const gamepadBadge = document.getElementById('gamepad-status-badge');
 
@@ -477,7 +476,6 @@ function syncFrontEndUI(): void {
     uiEndingStats.textContent = `FINAL SCORE ${s.score}  |  GRAZE ${s.graze}  |  SHOT ${s.player.upgrades.multishot}/${engine.balance.maxMultishot}  |  DRONE ${s.player.upgrades.drones}`;
   }
 
-  const p = s.player;
   if (btnForce) {
     if (s.force.active) {
       btnForce.textContent = `HP${s.force.hp}`;
@@ -485,18 +483,6 @@ function syncFrontEndUI(): void {
     } else {
       btnForce.textContent = 'SHLD';
       btnForce.classList.add('cooldown');
-    }
-  }
-  if (btnBomb) {
-    const pct = Math.floor(p.bombGauge);
-    if (pct >= 100) {
-      btnBomb.textContent = 'BOMB';
-      btnBomb.classList.add('ready');
-      btnBomb.classList.remove('cooldown');
-    } else {
-      btnBomb.textContent = `${pct}%`;
-      btnBomb.classList.remove('ready');
-      btnBomb.classList.add('cooldown');
     }
   }
 }

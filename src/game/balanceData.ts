@@ -11,18 +11,21 @@ export interface BalanceConfig {
   bossBulletBoostPerStage: number; // e.g. 0.3 = +30% per stage from Stage 2+
   enemyBulletSpeedScale: number; // Global multiplier on enemy bullet speed (default 1.0)
   enemyBulletSizeScale: number; // Global multiplier on enemy bullet radius (default 1.0, rounded px)
-  maxMultishot: number; // Max player projectile count (default 15)
+  enemyBulletDensityScale: number; // Global multiplier on enemy bullet volume (default 0.7 = -30%)
+  enemySpawnCountScale: number; // Global multiplier on non-boss enemy spawn count (default 1.25 = +25%)
+  maxMultishot: number; // Max player projectile count (default 20)
   eliteDropsShotItem: boolean; // Whether elite enemies drop +SHOT/GEM or SHIELD item
+  shotDropChance: number; // +SHOT drop % on elite kill (default 45%; rest is GEM/SHIELD)
   shieldMaxHp: number; // Hit-based Shield durability (default 3 hits, 50% of 6)
   shieldDropChance: number; // Shield drop rate % on elite kill (default 10%)
-  gemBonusScore: number; // Score awarded by GEM pickup when at max shot (default 10000)
-  bombPassiveRate: number; // Natural bomb recharge % per sec (default 1.2)
-  bombGainNormal: number; // Bomb % gained on normal kill (default 5)
-  bombGainElite: number; // Bomb % gained on elite kill (default 10)
-  bombGainBoss: number; // Bomb % gained on boss phase/kill (default 20)
+  gemBonusScore: number; // Score awarded by GEM pickup (default 10000)
+  bombPassiveRate: number; // Legacy field kept for modal compatibility
+  bombGainNormal: number;
+  bombGainElite: number;
+  bombGainBoss: number;
 }
 
-const BALANCE_STORAGE_KEY = 'force_danmaku_balance_v5';
+const BALANCE_STORAGE_KEY = 'force_danmaku_balance_v6';
 
 export function createDefaultBalance(): BalanceConfig {
   return {
@@ -36,15 +39,18 @@ export function createDefaultBalance(): BalanceConfig {
     bossBulletBoostPerStage: 0.3,
     enemyBulletSpeedScale: 1.0,
     enemyBulletSizeScale: 1.0,
-    maxMultishot: 15,
+    enemyBulletDensityScale: 0.7,
+    enemySpawnCountScale: 1.25,
+    maxMultishot: 20,
     eliteDropsShotItem: true,
+    shotDropChance: 45,
     shieldMaxHp: 3,
     shieldDropChance: 10,
     gemBonusScore: 10000,
-    bombPassiveRate: 1.2,
-    bombGainNormal: 5,
-    bombGainElite: 10,
-    bombGainBoss: 20,
+    bombPassiveRate: 2.8,
+    bombGainNormal: 12,
+    bombGainElite: 26,
+    bombGainBoss: 45,
   };
 }
 
