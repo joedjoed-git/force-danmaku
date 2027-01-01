@@ -139,13 +139,18 @@ function buildRunLogText(): string {
   const coinsEarned = bank ? bank.coinsEarned : Math.floor(s.runCoins);
   const wDef = WITCH_META_DEFS.find((w) => w.id === p.witchId) ?? WITCH_META_DEFS[0];
   const wLv = engine.meta.witchLevels[p.witchId] ?? 1;
+  const accLv = getAccountLevelInfo(engine.meta.totalExp).level;
   const totalKills = s.killsNormal + s.killsElite + s.killsBoss;
   const outcome = s.mode === 'clear' ? 'CLEAR' : 'GAME_OVER';
+  const u = engine.meta.accountUpgrades;
+  const sl = engine.meta.slotLevels;
   return [
     `[FORCE//DANMAKU RUN LOG] ${outcome}`,
-    `PlayTime: ${formatPlayTime(s.runPlayTime)} | Phase: PHASE ${toRomanNumeral(s.stageNumber)} | Witch: ${wDef.name} Lv.${wLv}`,
-    `Gold: +${coinsEarned} (Total ${engine.meta.coins}) | Score: ${s.score} | MaxChain: ${s.maxChain} | Graze: ${s.graze}`,
-    `Kills: ${totalKills} (Normal ${s.killsNormal} / Elite ${s.killsElite} / Boss ${s.killsBoss}) | Slot: ${s.slotTriggers} | Shot: ${p.upgrades.multishot}/${engine.balance.maxMultishot} (+${s.shotPickups}) | Gem: ${s.gemPickups} | Revive: ${s.revivesUsed}`,
+    `PlayTime: ${formatPlayTime(s.runPlayTime)} (PhaseTime: ${formatPlayTime(s.stageTime)}) | Phase: PHASE ${toRomanNumeral(s.stageNumber)} | AccLv: ${accLv} | Witch: ${wDef.name} Lv.${wLv}`,
+    `Gold: +${coinsEarned} (Total ${engine.meta.coins}) | Score: ${s.score} | MaxChain: ${s.maxChain} | Graze: ${s.graze} | Hits: ${s.hitsTaken} | ReviveUsed: ${s.revivesUsed}`,
+    `Kills: ${totalKills} (Normal ${s.killsNormal} / Elite ${s.killsElite} / Boss ${s.killsBoss}) | SlotProcs: ${s.slotTriggers} | Shot: ${p.upgrades.multishot}/${engine.balance.maxMultishot} (+${s.shotPickups}) | Gem: ${s.gemPickups}`,
+    `Research: Revive:${u.revive ?? 0} | Atk:${u.attackPower ?? 0} | SlotSpd:${u.slotSpeed ?? 0} | Greed:${u.coinGreed ?? 0} | Move:${u.moveSpeed ?? 0}`,
+    `SlotLv: BOMB:${sl?.bomb ?? 1} RAPID:${sl?.rapid ?? 1} PWR:${sl?.power ?? 1} AEGIS:${sl?.aegis ?? 1} DRONE:${sl?.drone ?? 1} 777:${sl?.seven ?? 1}`,
   ].join('\n');
 }
 

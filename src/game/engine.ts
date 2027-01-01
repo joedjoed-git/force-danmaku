@@ -243,6 +243,7 @@ export function createInitialState(
     slotTriggers: 0,
     shotPickups: 0,
     gemPickups: 0,
+    hitsTaken: 0,
     revivesUsed: 0,
     elitesSinceShotDrop: 0,
     isNewHighScore: false,
@@ -2318,6 +2319,7 @@ export class GameEngine {
     if (!p.alive || s.playerDeathSeq) return;
 
     p.lives -= 1;
+    s.hitsTaken += 1;
     s.chain = 0;
     s.playerHitFlash = 1.0;
     p.hitFlash = 0.45;

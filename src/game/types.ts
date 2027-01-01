@@ -338,6 +338,7 @@ export interface GameState {
   slotTriggers: number;
   shotPickups: number;
   gemPickups: number;
+  hitsTaken: number;
   revivesUsed: number;
   elitesSinceShotDrop: number;
   isNewHighScore: boolean;
