@@ -49,6 +49,26 @@ const uiEnding = document.getElementById('ui-ending')!;
 const uiEndingStats = document.getElementById('ui-ending-stats')!;
 const uiEndingReward = document.getElementById('ui-ending-reward')!;
 const btnInGameMenu = document.getElementById('btn-ingame-menu')!;
+const uiResetToast = document.getElementById('ui-reset-toast')!;
+let resetToastTimer: number | null = null;
+
+function triggerFullMetaReset(): void {
+  engine.resetMetaProgress();
+  selectedShopItem = { kind: 'witch', id: 'witch_a' };
+  syncMetaTitleBar();
+  renderWitchSelectGrid();
+  if (activeSubScreen === 'shop') {
+    renderShopUI('[data-tile-witch="witch_a"]');
+  }
+  uiResetToast.classList.remove('hidden');
+  if (resetToastTimer !== null) {
+    window.clearTimeout(resetToastTimer);
+  }
+  resetToastTimer = window.setTimeout(() => {
+    uiResetToast.classList.add('hidden');
+    resetToastTimer = null;
+  }, 2400);
+}
 const slotFoldWrap = document.getElementById('slot-fold-wrap')!;
 const slotFoldPanel = document.getElementById('slot-fold-panel')!;
 const slotFoldWitch = document.getElementById('slot-fold-witch')!;
@@ -627,6 +647,10 @@ document.getElementById('btn-title-shop')?.addEventListener('click', () => {
   openShop();
 });
 
+document.getElementById('btn-shop-reset-meta')?.addEventListener('click', () => {
+  triggerFullMetaReset();
+});
+
 document.getElementById('btn-shop-back')?.addEventListener('click', () => {
   activeSubScreen = 'none';
 });
@@ -1055,6 +1079,9 @@ function frame(now: number): void {
       if (gamepadBadge) {
         gamepadBadge.classList.toggle('connected', polled.gamepadConnected);
         gamepadBadge.textContent = polled.gamepadConnected ? '🎮 GAMEPAD ON' : '🎮 GAMEPAD';
+      }
+      if (polled.resetMetaJustPressed) {
+        triggerFullMetaReset();
       }
       if (polled.foldToggleJustPressed && engine.state.mode === 'playing') {
         toggleSlotFold();

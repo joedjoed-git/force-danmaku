@@ -43,6 +43,7 @@ export class InputManager {
   private prevGpSelect = false;
   private prevGpBack = false;
   private prevGpFold = false;
+  private prevGpResetMeta = false;
   private prevGpForce = false;
 
   // Menu navigation repeat timers (unified across WASD, Arrows, D-pad, Left Stick)
@@ -292,6 +293,7 @@ export class InputManager {
     let gpSelectJustPressed = false;
     let gpBackJustPressed = false;
     let gpFoldJustPressed = false;
+    let gpResetMetaJustPressed = false;
     let gpForceJustPressed = false;
 
     if (gp) {
@@ -362,6 +364,11 @@ export class InputManager {
       gpFoldJustPressed = gpFoldNow && !this.prevGpFold;
       this.prevGpFold = gpFoldNow;
 
+      // Right Thumbstick Press (button 11: R3) -> Reset Account & Shop/Witch Growth!
+      const gpResetNow = Boolean(gp.buttons[11]?.pressed);
+      gpResetMetaJustPressed = gpResetNow && !this.prevGpResetMeta;
+      this.prevGpResetMeta = gpResetNow;
+
       // Left Bumper / Right Bumper (button 4 or 5) -> Optional Shield Launch/Recall
       const gpForceNow = Boolean(gp.buttons[4]?.pressed || gp.buttons[5]?.pressed);
       gpForceJustPressed = gpForceNow && !this.prevGpForce;
@@ -371,6 +378,7 @@ export class InputManager {
       this.prevGpSelect = false;
       this.prevGpBack = false;
       this.prevGpFold = false;
+      this.prevGpResetMeta = false;
       this.prevGpForce = false;
     }
 
@@ -466,7 +474,8 @@ export class InputManager {
         gpForceJustPressed,
       bombJustPressed: false, // Manual Bomb removed — Bomb now triggers via 3x3 Arcana Reel Bingo!
       pauseJustPressed: jp(['Escape', 'KeyP']) || gpPauseJustPressed,
-      restartJustPressed: jp(['KeyR']),
+      restartJustPressed: false,
+      resetMetaJustPressed: jp(['KeyR']) || gpResetMetaJustPressed,
       muteJustPressed: jp(['KeyM']),
       confirmJustPressed: uiSelectJustPressed || this.mouseLeftJustPressed,
     };

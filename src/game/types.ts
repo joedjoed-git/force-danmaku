@@ -84,6 +84,7 @@ export interface InputState {
   bombJustPressed: boolean;
   pauseJustPressed: boolean;
   restartJustPressed: boolean;
+  resetMetaJustPressed: boolean;
   muteJustPressed: boolean;
   confirmJustPressed: boolean;
 }

@@ -1964,3 +1964,22 @@ body {
   border: 2px solid #4a3322;
   margin-bottom: 4px;
 }
+
+/* Global Account & Shop Meta Reset Toast */
+.reset-toast {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 8px 18px;
+  border-radius: 2px;
+  background: #962f24;
+  border: 2px solid #24170e;
+  color: #fdf6e9;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 800;
+  box-shadow: 4px 4px 0 rgba(18, 10, 6, 0.65);
+  pointer-events: none;
+}

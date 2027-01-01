@@ -14,6 +14,7 @@ import {
 import {
   ACCOUNT_UPGRADE_DEFS,
   AccountUpgradeId,
+  createDefaultMeta,
   getAccountLevelInfo,
   getBonusLives,
   getSlotDroneCount,
@@ -445,6 +446,15 @@ export class GameEngine {
     const result = { coinsEarned: earned, leveledUp: nextLv > prevLv, newLevel: nextLv };
     this.lastRunBankResult = result;
     return result;
+  }
+
+  public resetMetaProgress(): void {
+    this.meta = createDefaultMeta();
+    saveMetaProgress(this.meta);
+    this.lastRunBankResult = null;
+    // Also ensure currently selected witch falls back to default unlocked Clara
+    this.state.player.witchId = 'witch_a';
+    this.sound.slotExpire();
   }
 
   public buyAccountUpgrade(id: AccountUpgradeId): boolean {

@@ -1509,12 +1509,13 @@ export class GameRenderer {
 
     const cxMid = SIDEBAR_WIDTH * 0.5 + 2;
 
-    // 2) TOP: Vintage Pinned Polaroid Witch Portrait Frame (HP Reaction & Torn Clothes!)
-    const isHitReact = state.playerHitFlash > 0.1 || p.hitFlash > 0;
-    const isCritical = p.lives <= 1;
+    // 2) TOP: Vintage Pinned Polaroid Witch Portrait Frame (HP Reaction, Torn Clothes & Final Defeat Shred!)
+    const isDefeated = !p.alive || Boolean(state.playerDeathSeq) || state.mode === 'gameover';
+    const isHitReact = !isDefeated && (state.playerHitFlash > 0.1 || p.hitFlash > 0);
+    const isCritical = !isDefeated && p.lives <= 1;
     const portraitImg = this.assets.getWitchPortrait(
       p.witchId,
-      isHitReact ? 'hit' : isCritical ? 'damaged' : 'healthy',
+      isDefeated ? 'damaged' : isHitReact ? 'hit' : isCritical ? 'damaged' : 'healthy',
     );
 
     const cardW = 208;
@@ -1524,8 +1525,8 @@ export class GameRenderer {
     const photoSize = 192;
     const photoX = cardX + Math.round((cardW - photoSize) * 0.5);
     const photoY = cardY + 8;
-    const shakeX = isHitReact ? (Math.random() - 0.5) * 7 : 0;
-    const shakeY = isHitReact ? (Math.random() - 0.5) * 7 : 0;
+    const shakeX = isHitReact ? (Math.random() - 0.5) * 7 : isDefeated && state.playerDeathSeq ? (Math.random() - 0.5) * 3 : 0;
+    const shakeY = isHitReact ? (Math.random() - 0.5) * 7 : isDefeated && state.playerDeathSeq ? (Math.random() - 0.5) * 3 : 0;
 
     ctx.save();
     // Polaroid drop shadow onto parchment
@@ -1533,14 +1534,14 @@ export class GameRenderer {
     ctx.fillRect(cardX + 4, cardY + 4, cardW, cardH);
 
     // Cream Polaroid card stock
-    ctx.fillStyle = isHitReact ? '#f6d5ce' : '#f7f1e3';
+    ctx.fillStyle = isDefeated ? '#dfd1c7' : isHitReact ? '#f6d5ce' : '#f7f1e3';
     ctx.fillRect(cardX, cardY, cardW, cardH);
-    ctx.strokeStyle = isHitReact ? '#9c2d23' : '#4a3524';
+    ctx.strokeStyle = isDefeated || isHitReact ? '#9c2d23' : '#4a3524';
     ctx.lineWidth = 2;
     ctx.strokeRect(cardX, cardY, cardW, cardH);
 
     // Vintage olive masking-tape strip at top center of Polaroid!
-    ctx.fillStyle = 'rgba(84, 128, 92, 0.78)';
+    ctx.fillStyle = isDefeated ? 'rgba(140, 56, 46, 0.78)' : 'rgba(84, 128, 92, 0.78)';
     ctx.fillRect(cxMid - 28, cardY - 4, 56, 10);
     ctx.strokeStyle = 'rgba(48, 76, 54, 0.6)';
     ctx.lineWidth = 1;
@@ -1556,17 +1557,79 @@ export class GameRenderer {
       ctx.clip();
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
+      if (isDefeated) {
+        ctx.filter = 'contrast(1.12) saturate(0.78) brightness(0.92)';
+      }
       ctx.drawImage(portraitImg, photoX + 1 + shakeX, photoY + 1 + shakeY, photoSize - 2, photoSize - 2);
+      ctx.filter = 'none';
+
+      // Dramatic final-defeat heavy battle-shred overlay across lower bodice + glowing dust embers!
+      if (isDefeated) {
+        // Warm skin-tone / shredded bodice slashes across lower chest & shoulders
+        ctx.fillStyle = 'rgba(246, 212, 192, 0.42)';
+        ctx.beginPath();
+        ctx.moveTo(photoX + 54, photoY + 124);
+        ctx.lineTo(photoX + 136, photoY + 126);
+        ctx.lineTo(photoX + 124, photoY + 178);
+        ctx.lineTo(photoX + 64, photoY + 176);
+        ctx.closePath();
+        ctx.fill();
+
+        // Jagged dark-ink battle slash tear lines & tattered fabric shreds across clothing
+        ctx.strokeStyle = 'rgba(32, 18, 16, 0.85)';
+        ctx.lineWidth = 2.2;
+        const slashes: [number, number, number, number][] = [
+          [42, 128, 86, 154],
+          [148, 122, 102, 158],
+          [60, 148, 128, 174],
+          [134, 146, 72, 184],
+          [48, 162, 92, 188],
+          [144, 160, 108, 188],
+        ];
+        for (const [x1, y1, x2, y2] of slashes) {
+          ctx.beginPath();
+          ctx.moveTo(photoX + x1, photoY + y1);
+          ctx.lineTo(photoX + (x1 + x2) * 0.5 + 4, photoY + (y1 + y2) * 0.5 - 3);
+          ctx.lineTo(photoX + x2, photoY + y2);
+          ctx.stroke();
+        }
+
+        // Dramatic crimson-sepia vignette + glowing disintegration dust drifting over portrait
+        const vig = ctx.createRadialGradient(
+          photoX + photoSize * 0.5,
+          photoY + photoSize * 0.45,
+          36,
+          photoX + photoSize * 0.5,
+          photoY + photoSize * 0.5,
+          photoSize * 0.72,
+        );
+        vig.addColorStop(0, 'rgba(156, 40, 32, 0)');
+        vig.addColorStop(1, 'rgba(92, 20, 18, 0.55)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(photoX, photoY, photoSize, photoSize);
+
+        // Rising golden-white light dust motes matching the death dissolution
+        const dtAnim = state.playerDeathSeq ? state.playerDeathSeq.timer : state.stageTime;
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.85)';
+        for (let i = 0; i < 16; i++) {
+          const mx = photoX + ((i * 37 + Math.sin(dtAnim * 2 + i) * 14) % (photoSize - 12)) + 6;
+          const my = photoY + (((photoSize - ((dtAnim * 38 + i * 23) % photoSize)) + photoSize) % photoSize);
+          ctx.fillRect(mx, my, 2.5, 2.5);
+        }
+      }
       ctx.restore();
     }
-    ctx.strokeStyle = isHitReact ? '#a83226' : '#5e4632';
+    ctx.strokeStyle = isDefeated || isHitReact ? '#a83226' : '#5e4632';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(photoX, photoY, photoSize, photoSize);
 
     // Handwritten sepia caption on the Polaroid bottom margin
     ctx.textAlign = 'center';
     ctx.font = '800 11px "Segoe UI", sans-serif';
-    if (isHitReact) {
+    if (isDefeated) {
+      ctx.fillStyle = '#8f1d16';
+      ctx.fillText('💔 전투 불능 · 의상 대파...', cxMid, cardY + cardH - 11);
+    } else if (isHitReact) {
       ctx.fillStyle = '#a82920';
       ctx.fillText('💥 피격!! 옷이 찢어졌다!', cxMid, cardY + cardH - 11);
     } else if (isCritical) {

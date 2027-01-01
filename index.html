@@ -13,6 +13,9 @@
       <div class="stage-frame">
         <canvas id="game-canvas" width="1280" height="720"></canvas>
 
+        <!-- Global Account/Meta Reset Toast Banner -->
+        <div id="ui-reset-toast" class="reset-toast hidden">🔄 계정 · 마녀 성장 정보 초기화 완료! (LV.1 · 0🪙)</div>
+
         <!-- In-game Menu Button (visible during active play) -->
         <button id="btn-ingame-menu" class="ingame-menu-btn hidden" type="button" aria-label="메뉴">☰ MENU</button>
 
@@ -54,6 +57,7 @@
               </div>
               <div class="fe-shop-header-right">
                 <div id="ui-shop-coins" class="fe-coin-wallet">🪙 0 COINS</div>
+                <button id="btn-shop-reset-meta" class="fe-btn fe-btn-danger fe-shop-close-btn" type="button">🔄 초기화 [R / R3]</button>
                 <button id="btn-shop-back" class="fe-btn fe-btn-ghost fe-shop-close-btn" type="button">← 뒤로</button>
               </div>
             </div>
@@ -177,6 +181,7 @@
         <span><kbd>마우스</kbd> / <kbd>R-Stick</kbd> 조준</span>
         <span><kbd>Esc</kbd> / <kbd>Menu</kbd> 일시정지</span>
         <span><kbd>G</kbd> / <kbd>Y</kbd> 정보 접기·펼치기</span>
+        <span><kbd>R</kbd> / <kbd>R3</kbd> 계정·성장 초기화</span>
         <span><kbd>WASD</kbd>·<kbd>D-Pad</kbd>·<kbd>L-Stick</kbd> 선택 / <kbd>Space</kbd>·<kbd>A</kbd> 입력</span>
       </div>
     </div>
