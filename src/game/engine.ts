@@ -222,6 +222,15 @@ export function createInitialState(
     highScore,
     runCoins: 0,
     runBanked: false,
+    runPlayTime: 0,
+    killsNormal: 0,
+    killsElite: 0,
+    killsBoss: 0,
+    maxChain: 0,
+    slotTriggers: 0,
+    shotPickups: 0,
+    gemPickups: 0,
+    isNewHighScore: false,
     graze: 0,
     chain: 0,
     chainTimer: 0,
@@ -417,6 +426,7 @@ export class GameEngine {
     this.state.pageBannerTimer = 2.4;
     this.state.pageBannerTitle = `PHASE ${toRomanNumeral(this.startStageNumber)}`;
     this.state.pageBannerSub = getPageSubtitle(this.startStageNumber);
+    this.sound.gameStart();
   }
 
   public restartCurrentStage(): void {
@@ -445,6 +455,9 @@ export class GameEngine {
     const nextLv = getAccountLevelInfo(this.meta.totalExp).level;
     const result = { coinsEarned: earned, leveledUp: nextLv > prevLv, newLevel: nextLv };
     this.lastRunBankResult = result;
+    if (result.leveledUp) {
+      this.sound.levelUpFanfare();
+    }
     return result;
   }
 
@@ -454,7 +467,7 @@ export class GameEngine {
     this.lastRunBankResult = null;
     // Also ensure currently selected witch falls back to default unlocked Clara
     this.state.player.witchId = 'witch_a';
-    this.sound.slotExpire();
+    this.sound.metaReset();
   }
 
   public buyAccountUpgrade(id: AccountUpgradeId): boolean {
@@ -467,7 +480,7 @@ export class GameEngine {
     this.meta.coins -= cost;
     this.meta.accountUpgrades[id] = curLv + 1;
     saveMetaProgress(this.meta);
-    this.sound.upgradeSelect();
+    this.sound.shopPurchase();
     return true;
   }
 
@@ -479,7 +492,7 @@ export class GameEngine {
     this.meta.coins -= def.unlockCost;
     this.meta.unlockedWitches.push(witchId);
     saveMetaProgress(this.meta);
-    this.sound.victoryFanfare();
+    this.sound.witchUnlock();
     return true;
   }
 
@@ -494,7 +507,7 @@ export class GameEngine {
     this.meta.coins -= cost;
     this.meta.witchLevels[witchId] = curLv + 1;
     saveMetaProgress(this.meta);
-    this.sound.upgradeSelect();
+    this.sound.shopPurchase();
     return true;
   }
 
@@ -514,8 +527,10 @@ export class GameEngine {
   public togglePause(): void {
     if (this.state.mode === 'playing') {
       this.state.mode = 'paused';
+      this.sound.pauseToggle(true);
     } else if (this.state.mode === 'paused') {
       this.state.mode = 'playing';
+      this.sound.pauseToggle(false);
     }
   }
 
@@ -539,6 +554,7 @@ export class GameEngine {
     if (s.mode === 'paused') {
       if (input.pauseJustPressed) {
         s.mode = 'playing';
+        this.sound.pauseToggle(false);
       } else if (input.restartJustPressed) {
         this.restartCurrentStage();
       }
@@ -567,6 +583,7 @@ export class GameEngine {
     // Playing mode
     if (input.pauseJustPressed && !s.playerDeathSeq) {
       s.mode = 'paused';
+      this.sound.pauseToggle(true);
       return;
     }
     if (input.restartJustPressed) {
@@ -599,6 +616,11 @@ export class GameEngine {
       this.updateParticles(dt * 0.65);
       this.updateFloatingTexts(dt);
       return;
+    }
+
+    // Track total active run playtime for the Run Result Log!
+    if (s.player.alive) {
+      s.runPlayTime += dt;
     }
 
     // Advance stageTime only after calm Page transition breath finishes!
@@ -646,6 +668,7 @@ export class GameEngine {
 
     if (s.score > s.highScore) {
       s.highScore = s.score;
+      s.isNewHighScore = true;
     }
   }
 
@@ -679,6 +702,7 @@ export class GameEngine {
 
       if (def.role === 'boss') {
         s.bossSpawned = true;
+        this.sound.bossAppear();
       }
 
       let count = Math.max(1, ev.count);
@@ -982,7 +1006,7 @@ export class GameEngine {
     const s = this.state;
     const p = s.player;
     const remaining = [];
-    const maxLife = 14.0; // Roams inside the playfield for 14s, blinks before vanishing!
+    const maxLife = 12.5; // Roams inside the playfield for 12.5s, blinks before vanishing!
     const minX = PLAYFIELD_LEFT + 28;
     const maxX = GAME_WIDTH - 28;
     const minY = 36;
@@ -1030,9 +1054,9 @@ export class GameEngine {
         }
 
         if (dist < 30) {
-          this.sound.pickup();
           if (item.kind === 'shield') {
-            this.addSlotGauge(5);
+            this.sound.aegisActivate();
+            this.addSlotGauge(6.5);
             const f = s.force;
             const wasActive = f.active;
             if (!f.active) {
@@ -1051,17 +1075,21 @@ export class GameEngine {
               '#fbbf24',
             );
           } else if (item.kind === 'gem' || p.upgrades.multishot >= this.balance.maxMultishot) {
-            // GEM gives +14% Chrono Slot charge + Gold Coins (30% rate) + Score!
-            this.addSlotGauge(14);
+            // GEM gives +12% Chrono Slot charge + Gold Coins (30% rate) + Score!
+            this.sound.pickupGem();
+            s.gemPickups += 1;
+            this.addSlotGauge(12);
             const greedMult = 1 + (this.meta.accountUpgrades.coinGreed ?? 0) * 0.2;
             this.grantRunCoins(12);
             const displayCoins = Math.max(1, Math.round(12 * 0.3 * greedMult));
             const bonus = this.balance.gemBonusScore;
             s.score += bonus;
             this.spawnBurst(item.x, item.y, '#fbbf24', 18, 220);
-            this.addFloatingText(p.x, p.y - 34, `GEM +${displayCoins}🪙 · SLOT +14%!`, '#fde047');
+            this.addFloatingText(p.x, p.y - 34, `GEM +${displayCoins}🪙 · SLOT +12%!`, '#fde047');
           } else {
-            this.addSlotGauge(8);
+            this.sound.pickupShot();
+            s.shotPickups += 1;
+            this.addSlotGauge(6.5);
             p.upgrades.multishot += 1;
             this.spawnBurst(item.x, item.y, '#38bdf8', 14, 180);
             this.addFloatingText(
@@ -1820,7 +1848,8 @@ export class GameEngine {
     }
     e.hp -= amount;
     e.hitFlash = 0.06;
-    this.addSlotGauge(Math.min(1.8, amount * 0.06));
+    this.sound.enemyHit();
+    this.addSlotGauge(Math.min(1.5, amount * 0.05));
 
     if (e.hp <= 0) {
       // Boss phase transition -> enter invulnerable Transformation Sequence!
@@ -1845,6 +1874,10 @@ export class GameEngine {
 
       // Destroyed — big jump to Chrono Slot Gauge + Gold Coins based on enemy role!
       const s = this.state;
+      if (e.role === 'normal') s.killsNormal += 1;
+      else if (e.role === 'elite') s.killsElite += 1;
+      else s.killsBoss += 1;
+
       const killSlotGain =
         e.role === 'normal'
           ? this.balance.bombGainNormal
@@ -1854,13 +1887,13 @@ export class GameEngine {
       this.addSlotGauge(killSlotGain);
       this.grantRunCoins(e.role === 'normal' ? 3 : e.role === 'elite' ? 15 : 80);
 
-      // Shield is Chrono Slot (AEGIS) ONLY! Elites drop +SHOT at 22% rate, otherwise GEM (78%)!
-      // Spawned pickups bounce & roam inside the playfield for 14s so players actively chase them!
+      // Shield is Chrono Slot (AEGIS) ONLY! Elites drop +SHOT at 16.5% rate, otherwise GEM (83.5%)!
+      // Spawned pickups bounce & roam inside the playfield for 12.5s so players actively chase them!
       if (e.role === 'elite' && this.balance.eliteDropsShotItem) {
         const isMax = s.player.upgrades.multishot >= this.balance.maxMultishot;
         const dropShot = !isMax && Math.random() * 100 < this.balance.shotDropChance;
         const ang = Math.random() * Math.PI * 2;
-        const roamSpd = 65 + Math.random() * 35;
+        const roamSpd = 75 + Math.random() * 40;
         s.pickups.push({
           x: Math.max(PLAYFIELD_LEFT + 32, Math.min(GAME_WIDTH - 32, e.x)),
           y: Math.max(40, Math.min(GAME_HEIGHT - 40, e.y)),
@@ -1869,9 +1902,9 @@ export class GameEngine {
           kind: dropShot ? 'shot' : 'gem',
           age: 0,
         });
-      } else if (e.role === 'normal' && Math.random() < 0.14) {
+      } else if (e.role === 'normal' && Math.random() < 0.13) {
         const ang = Math.random() * Math.PI * 2;
-        const roamSpd = 60 + Math.random() * 35;
+        const roamSpd = 68 + Math.random() * 40;
         s.pickups.push({
           x: Math.max(PLAYFIELD_LEFT + 32, Math.min(GAME_WIDTH - 32, e.x)),
           y: Math.max(40, Math.min(GAME_HEIGHT - 40, e.y)),
@@ -1883,6 +1916,7 @@ export class GameEngine {
       }
 
       s.chain += 1;
+      if (s.chain > s.maxChain) s.maxChain = s.chain;
       s.chainTimer = 3.0;
       const gained = Math.round(e.score * (1 + Math.min(2, s.chain * 0.08)));
       s.score += gained;
@@ -1994,7 +2028,7 @@ export class GameEngine {
     s.pageBannerTimer = 3.5;
     s.pageBannerTitle = `PHASE ${toRomanNumeral(s.stageNumber)}`;
     s.pageBannerSub = getPageSubtitle(s.stageNumber);
-    this.sound.upgradeSelect();
+    this.sound.phaseStart();
   }
 
   private deploySlotDroneSquad(): number {
@@ -2016,11 +2050,15 @@ export class GameEngine {
       });
     }
     p.upgrades.drones = count;
+    this.sound.droneDeploy();
     return count;
   }
 
   private retreatSlotDroneSquad(): void {
     const s = this.state;
+    if (s.drones.length > 0) {
+      this.sound.droneRetreat();
+    }
     for (let i = 0; i < s.drones.length; i++) {
       const d = s.drones[i];
       d.state = 'retreating';
@@ -2320,6 +2358,7 @@ export class GameEngine {
     if (seq.timer >= seq.duration) {
       s.playerDeathSeq = null;
       this.bankRunRewards();
+      this.sound.gameOverJingle();
       s.mode = 'gameover';
     }
   }
@@ -2447,6 +2486,7 @@ export class GameEngine {
       slot.nextBombStrikeTimer = 0;
       slot.totalBombStrikes = 0;
       slot.targetGrid = generateSlotTargetGrid();
+      this.sound.slotStart();
       this.addFloatingText(s.player.x, s.player.y - 44, 'CHRONO SLOT SPIN!!', '#fde047');
     }
   }
@@ -2526,6 +2566,7 @@ export class GameEngine {
         }
 
         if (uniqueBuffs.length > 0) {
+          s.slotTriggers += 1;
           slot.activeBuffs = uniqueBuffs;
           const isSeven = uniqueBuffs.includes('seven');
           const hasBomb = uniqueBuffs.includes('bomb');
@@ -2556,6 +2597,7 @@ export class GameEngine {
             );
           }
           if (uniqueBuffs.includes('aegis')) {
+            this.sound.aegisActivate();
             const f = s.force;
             if (!f.active) {
               f.state = 'attached_front';

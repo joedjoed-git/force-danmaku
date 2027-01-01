@@ -43,14 +43,26 @@ const uiPause = document.getElementById('ui-pause')!;
 const uiPauseStage = document.getElementById('ui-pause-stage')!;
 const uiOptions = document.getElementById('ui-options')!;
 const uiGameOver = document.getElementById('ui-gameover')!;
-const uiGameOverStats = document.getElementById('ui-gameover-stats')!;
+const uiGameOverLog = document.getElementById('ui-gameover-log')!;
 const uiGameOverReward = document.getElementById('ui-gameover-reward')!;
 const uiEnding = document.getElementById('ui-ending')!;
-const uiEndingStats = document.getElementById('ui-ending-stats')!;
+const uiEndingLog = document.getElementById('ui-ending-log')!;
 const uiEndingReward = document.getElementById('ui-ending-reward')!;
 const btnInGameMenu = document.getElementById('btn-ingame-menu')!;
 const uiResetToast = document.getElementById('ui-reset-toast')!;
 let resetToastTimer: number | null = null;
+
+function showToast(message: string): void {
+  uiResetToast.textContent = message;
+  uiResetToast.classList.remove('hidden');
+  if (resetToastTimer !== null) {
+    window.clearTimeout(resetToastTimer);
+  }
+  resetToastTimer = window.setTimeout(() => {
+    uiResetToast.classList.add('hidden');
+    resetToastTimer = null;
+  }, 2400);
+}
 
 function triggerFullMetaReset(): void {
   engine.resetMetaProgress();
@@ -60,14 +72,93 @@ function triggerFullMetaReset(): void {
   if (activeSubScreen === 'shop') {
     renderShopUI('[data-tile-witch="witch_a"]');
   }
-  uiResetToast.classList.remove('hidden');
-  if (resetToastTimer !== null) {
-    window.clearTimeout(resetToastTimer);
+  showToast('🔄 계정 · 마녀 성장 정보 초기화 완료! (LV.1 · 0🪙)');
+}
+
+function formatPlayTime(sec: number): string {
+  const total = Math.max(0, Math.floor(sec));
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function buildRunResultHtml(): string {
+  const s = engine.state;
+  const p = s.player;
+  const bank = engine.lastRunBankResult;
+  const coinsEarned = bank ? bank.coinsEarned : Math.floor(s.runCoins);
+  const wDef = WITCH_META_DEFS.find((w) => w.id === p.witchId) ?? WITCH_META_DEFS[0];
+  const wLv = engine.meta.witchLevels[p.witchId] ?? 1;
+  const totalKills = s.killsNormal + s.killsElite + s.killsBoss;
+  const romanPhase = toRomanNumeral(s.stageNumber);
+
+  return `
+    <div class="fe-result-row">
+      <span class="fe-result-label">⏱ 플레이 타임</span>
+      <span class="fe-result-val fe-result-val-accent">${formatPlayTime(s.runPlayTime)}</span>
+      <span class="fe-result-sub">도달: PHASE ${romanPhase}</span>
+    </div>
+    <div class="fe-result-row">
+      <span class="fe-result-label">🪙 골드 획득량</span>
+      <span class="fe-result-val fe-result-val-gold">+${coinsEarned.toLocaleString()} 🪙</span>
+      <span class="fe-result-sub">누적 보유: ${engine.meta.coins.toLocaleString()} 🪙</span>
+    </div>
+    <div class="fe-result-row">
+      <span class="fe-result-label">★ 최종 점수</span>
+      <span class="fe-result-val">${s.score.toLocaleString()}</span>
+      <span class="fe-result-sub">${s.isNewHighScore ? 'NEW HIGH SCORE!' : `BEST ${s.highScore.toLocaleString()}`}</span>
+    </div>
+    <div class="fe-result-row">
+      <span class="fe-result-label">⚔ 처치 기록 (총 ${totalKills})</span>
+      <span class="fe-result-val">일반 ${s.killsNormal} · 엘리트 ${s.killsElite}</span>
+      <span class="fe-result-sub">보스 처치 ${s.killsBoss}회</span>
+    </div>
+    <div class="fe-result-row">
+      <span class="fe-result-label">🎰 크로노 슬롯 발동</span>
+      <span class="fe-result-val">${s.slotTriggers}회</span>
+      <span class="fe-result-sub">+SHOT ${s.shotPickups} · GEM ${s.gemPickups}</span>
+    </div>
+    <div class="fe-result-row">
+      <span class="fe-result-label">⚡ 최대 콤보 / 그레이즈</span>
+      <span class="fe-result-val">${s.maxChain} CHAIN</span>
+      <span class="fe-result-sub">GRAZE ${s.graze}</span>
+    </div>
+    <div class="fe-result-row fe-result-row-wide">
+      <span class="fe-result-label">🧙 출격 마녀</span>
+      <span class="fe-result-val" style="font-size:12.5px;">${wDef.name} (Lv.${wLv}) · 최종 SHOT ${p.upgrades.multishot}/${engine.balance.maxMultishot}</span>
+    </div>
+  `;
+}
+
+function buildRunLogText(): string {
+  const s = engine.state;
+  const p = s.player;
+  const bank = engine.lastRunBankResult;
+  const coinsEarned = bank ? bank.coinsEarned : Math.floor(s.runCoins);
+  const wDef = WITCH_META_DEFS.find((w) => w.id === p.witchId) ?? WITCH_META_DEFS[0];
+  const wLv = engine.meta.witchLevels[p.witchId] ?? 1;
+  const totalKills = s.killsNormal + s.killsElite + s.killsBoss;
+  const outcome = s.mode === 'clear' ? 'CLEAR' : 'GAME_OVER';
+  return [
+    `[FORCE//DANMAKU RUN LOG] ${outcome}`,
+    `PlayTime: ${formatPlayTime(s.runPlayTime)} | Phase: PHASE ${toRomanNumeral(s.stageNumber)} | Witch: ${wDef.name} Lv.${wLv}`,
+    `Gold: +${coinsEarned} (Total ${engine.meta.coins}) | Score: ${s.score} | MaxChain: ${s.maxChain} | Graze: ${s.graze}`,
+    `Kills: ${totalKills} (Normal ${s.killsNormal} / Elite ${s.killsElite} / Boss ${s.killsBoss}) | Slot: ${s.slotTriggers} | Shot: ${p.upgrades.multishot}/${engine.balance.maxMultishot} (+${s.shotPickups}) | Gem: ${s.gemPickups}`,
+  ].join('\n');
+}
+
+function copyRunResultLog(): void {
+  const text = buildRunLogText();
+  engine.sound.uiClick();
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard
+      .writeText(text)
+      .then(() => showToast('📋 결과 로그가 클립보드에 복사되었습니다!'))
+      .catch(() => showToast('📋 로그 복사 완료 (콘솔에도 출력됨)'));
+  } else {
+    showToast('📋 결과 로그가 콘솔에 출력되었습니다!');
   }
-  resetToastTimer = window.setTimeout(() => {
-    uiResetToast.classList.add('hidden');
-    resetToastTimer = null;
-  }, 2400);
+  console.info(text);
 }
 const slotFoldWrap = document.getElementById('slot-fold-wrap')!;
 const slotFoldPanel = document.getElementById('slot-fold-panel')!;
@@ -93,6 +184,7 @@ function toggleSlotFold(): void {
   slotFoldOpen = !slotFoldOpen;
   slotFoldPanel.classList.toggle('hidden', !slotFoldOpen);
   btnSlotFold.textContent = slotFoldOpen ? '▼ 정보 접기 [G / Y]' : '▲ 정보 펼치기 [G / Y]';
+  engine.sound.uiFold(slotFoldOpen);
 }
 
 btnSlotFold.addEventListener('click', (e) => {
@@ -640,10 +732,12 @@ syncMetaTitleBar();
 
 // Title Screen Menu buttons
 document.getElementById('btn-title-start')?.addEventListener('click', () => {
+  engine.sound.uiClick();
   openWitchSelect(1);
 });
 
 document.getElementById('btn-title-shop')?.addEventListener('click', () => {
+  engine.sound.uiClick();
   openShop();
 });
 
@@ -652,20 +746,24 @@ document.getElementById('btn-shop-reset-meta')?.addEventListener('click', () => 
 });
 
 document.getElementById('btn-shop-back')?.addEventListener('click', () => {
+  engine.sound.uiBack();
   activeSubScreen = 'none';
 });
 
 document.getElementById('btn-witch-back')?.addEventListener('click', () => {
+  engine.sound.uiBack();
   activeSubScreen = 'none';
 });
 
 document.getElementById('btn-title-stage')?.addEventListener('click', () => {
+  engine.sound.uiClick();
   renderStageSelectGrid();
   activeSubScreen = 'stages';
 });
 
 document.getElementById('btn-title-level-editor')?.addEventListener('click', () => {
   if (!levelEditor) return;
+  engine.sound.uiClick();
   activeSubScreen = 'none';
   editorOpen = true;
   levelEditor.open(engine.monsters, engine.patternBank, engine.stages, engine.balance);
@@ -673,17 +771,20 @@ document.getElementById('btn-title-level-editor')?.addEventListener('click', () 
 
 document.getElementById('btn-title-editor')?.addEventListener('click', () => {
   if (!patternEditor) return;
+  engine.sound.uiClick();
   activeSubScreen = 'none';
   editorOpen = true;
   patternEditor.open(engine.monsters, engine.patternBank, engine.balance);
 });
 
 document.getElementById('btn-title-options')?.addEventListener('click', () => {
+  engine.sound.uiClick();
   syncOptionsInputs();
   activeSubScreen = 'options';
 });
 
 document.getElementById('btn-stage-back')?.addEventListener('click', () => {
+  engine.sound.uiBack();
   activeSubScreen = 'none';
 });
 
@@ -698,6 +799,7 @@ btnInGameMenu.addEventListener('click', (e) => {
 document.getElementById('btn-pause-resume')?.addEventListener('click', () => {
   activeSubScreen = 'none';
   engine.state.mode = 'playing';
+  engine.sound.pauseToggle(false);
 });
 
 document.getElementById('btn-pause-restart')?.addEventListener('click', () => {
@@ -706,11 +808,13 @@ document.getElementById('btn-pause-restart')?.addEventListener('click', () => {
 });
 
 document.getElementById('btn-pause-options')?.addEventListener('click', () => {
+  engine.sound.uiClick();
   syncOptionsInputs();
   activeSubScreen = 'options';
 });
 
 document.getElementById('btn-pause-title')?.addEventListener('click', () => {
+  engine.sound.uiBack();
   activeSubScreen = 'none';
   engine.returnToTitle();
 });
@@ -720,14 +824,17 @@ optVolume.addEventListener('input', () => {
   const v = Number(optVolume.value) || 0;
   optVolumeVal.textContent = `${v}%`;
   engine.updateSettings({ volume: v });
+  engine.sound.uiHover();
 });
 
 optMute.addEventListener('change', () => {
   engine.updateSettings({ muted: optMute.checked });
+  if (!optMute.checked) engine.sound.uiClick();
 });
 
 optShake.addEventListener('change', () => {
   engine.updateSettings({ screenShake: optShake.checked });
+  engine.sound.uiClick();
 });
 
 optStickAim.addEventListener('input', () => {
@@ -735,9 +842,11 @@ optStickAim.addEventListener('input', () => {
   optStickAimVal.textContent = `${v}%`;
   engine.updateSettings({ stickAimSpeed: v });
   input.setStickAimSpeed(v);
+  engine.sound.uiHover();
 });
 
 document.getElementById('btn-options-close')?.addEventListener('click', () => {
+  engine.sound.uiBack();
   activeSubScreen = 'none';
 });
 
@@ -748,10 +857,16 @@ document.getElementById('btn-gameover-restart')?.addEventListener('click', () =>
 });
 
 document.getElementById('btn-gameover-shop')?.addEventListener('click', () => {
+  engine.sound.uiClick();
   openShop();
 });
 
+document.getElementById('btn-gameover-copy')?.addEventListener('click', () => {
+  copyRunResultLog();
+});
+
 document.getElementById('btn-gameover-title')?.addEventListener('click', () => {
+  engine.sound.uiBack();
   activeSubScreen = 'none';
   engine.returnToTitle();
 });
@@ -762,10 +877,16 @@ document.getElementById('btn-ending-replay')?.addEventListener('click', () => {
 });
 
 document.getElementById('btn-ending-shop')?.addEventListener('click', () => {
+  engine.sound.uiClick();
   openShop();
 });
 
+document.getElementById('btn-ending-copy')?.addEventListener('click', () => {
+  copyRunResultLog();
+});
+
 document.getElementById('btn-ending-title')?.addEventListener('click', () => {
+  engine.sound.uiBack();
   activeSubScreen = 'none';
   engine.returnToTitle();
 });
@@ -833,8 +954,9 @@ function syncShopSelectionFromFocus(el: HTMLElement | null): void {
   }
 }
 
-function setUIFocus(el: HTMLElement | null): void {
-  if (focusedEl && focusedEl !== el) {
+function setUIFocus(el: HTMLElement | null, playSound = false): void {
+  const changed = focusedEl !== el;
+  if (focusedEl && changed) {
     focusedEl.classList.remove('ui-focused');
     focusedEl.closest('.fe-opt-row')?.classList.remove('ui-focused-row');
   }
@@ -844,6 +966,9 @@ function setUIFocus(el: HTMLElement | null): void {
     focusedEl.closest('.fe-opt-row')?.classList.add('ui-focused-row');
     focusedEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     syncShopSelectionFromFocus(focusedEl);
+    if (playSound && changed) {
+      engine.sound.uiHover();
+    }
   }
 }
 
@@ -854,7 +979,7 @@ Object.values(overlayMap).forEach((overlay) => {
     (e) => {
       const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('button, input');
       if (target && overlay.contains(target)) {
-        setUIFocus(target);
+        setUIFocus(target, true);
       }
     },
     true,
@@ -923,13 +1048,13 @@ function moveUIFocus(overlay: HTMLElement, dir: 'up' | 'down' | 'left' | 'right'
   }
 
   if (best) {
-    setUIFocus(best);
+    setUIFocus(best, true);
   } else {
     // Wrap-around fallback for clean cycling
     if (dir === 'down' || dir === 'right') {
-      setUIFocus(items[(curIdx + 1) % items.length]);
+      setUIFocus(items[(curIdx + 1) % items.length], true);
     } else {
-      setUIFocus(items[(curIdx - 1 + items.length) % items.length]);
+      setUIFocus(items[(curIdx - 1 + items.length) % items.length], true);
     }
   }
 }
@@ -945,6 +1070,8 @@ function activateFocusedUI(): void {
     const actionBtn = document.getElementById('btn-shop-detail-action') as HTMLButtonElement | null;
     if (actionBtn && !actionBtn.disabled) {
       actionBtn.click();
+    } else {
+      engine.sound.uiError();
     }
     return;
   }
@@ -986,12 +1113,16 @@ function handleOverlayNavigation(polled: InputState): void {
     activateFocusedUI();
   } else if (polled.uiBackJustPressed) {
     if (activeSubScreen !== 'none') {
+      engine.sound.uiBack();
       activeSubScreen = 'none';
     } else if (engine.state.mode === 'paused') {
       engine.state.mode = 'playing';
+      engine.sound.pauseToggle(false);
     }
   }
 }
+
+let lastRenderedResultKey = '';
 
 function syncFrontEndUI(): void {
   const s = engine.state;
@@ -1047,11 +1178,21 @@ function syncFrontEndUI(): void {
   if (mode === 'paused') {
     uiPauseStage.textContent = `PHASE ${romanPhase}`;
   } else if (mode === 'gameover') {
-    uiGameOverStats.textContent = `PHASE ${romanPhase} · SCORE ${s.score} · GRAZE ${s.graze}`;
-    uiGameOverReward.textContent = rewardText;
+    const rKey = `gameover_${s.score}_${Math.floor(s.runPlayTime)}_${engine.meta.coins}`;
+    if (rKey !== lastRenderedResultKey) {
+      lastRenderedResultKey = rKey;
+      uiGameOverReward.textContent = rewardText;
+      uiGameOverLog.innerHTML = buildRunResultHtml();
+    }
   } else if (mode === 'clear') {
-    uiEndingStats.textContent = `ALL X PHASES CLEAR · SCORE ${s.score} | GRAZE ${s.graze} | SHOT ${s.player.upgrades.multishot}/${engine.balance.maxMultishot}`;
-    uiEndingReward.textContent = rewardText;
+    const rKey = `clear_${s.score}_${Math.floor(s.runPlayTime)}_${engine.meta.coins}`;
+    if (rKey !== lastRenderedResultKey) {
+      lastRenderedResultKey = rKey;
+      uiEndingReward.textContent = rewardText;
+      uiEndingLog.innerHTML = buildRunResultHtml();
+    }
+  } else {
+    lastRenderedResultKey = '';
   }
 
   if (btnForce) {

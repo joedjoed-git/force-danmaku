@@ -135,35 +135,38 @@
           </div>
         </div>
 
-        <!-- Game Over Overlay -->
+        <!-- Game Over / Run Result Report Overlay -->
         <div id="ui-gameover" class="fe-overlay hidden">
-          <div class="fe-card fe-gameover-card">
+          <div class="fe-card fe-result-card">
+            <div class="fe-badge">EXPEDITION LOG // RESULT REPORT</div>
             <h2 class="fe-heading fe-danger-text">GAME OVER</h2>
-            <p id="ui-gameover-stats" class="fe-sub">SCORE 0 · GRAZE 0</p>
             <div id="ui-gameover-reward" class="fe-reward-banner">🪙 +0 COINS</div>
-            <div class="fe-menu">
+            <div id="ui-gameover-log" class="fe-result-grid"></div>
+            <div class="fe-result-actions">
               <button id="btn-gameover-restart" class="fe-btn fe-btn-primary" type="button">재시작</button>
               <button id="btn-gameover-shop" class="fe-btn fe-btn-gold" type="button">🪙 상점 &amp; 마녀 성장</button>
+              <button id="btn-gameover-copy" class="fe-btn fe-btn-ghost" type="button">📋 결과 로그 복사</button>
               <button id="btn-gameover-title" class="fe-btn" type="button">타이틀 화면으로 이동</button>
             </div>
           </div>
         </div>
 
-        <!-- Stage 10 Clear / Game Ending Overlay -->
+        <!-- Stage 10 Clear / Game Ending + Result Report Overlay -->
         <div id="ui-ending" class="fe-overlay hidden">
-          <div class="fe-card fe-ending-card">
-            <div class="fe-badge">ALL 10 STAGES CLEARED // ENDING</div>
+          <div class="fe-card fe-result-card fe-ending-card">
+            <div class="fe-badge">ALL X PHASES CLEARED // ENDING REPORT</div>
             <h2 class="fe-heading fe-ending-title">중간계의 새벽</h2>
             <p class="fe-ending-story">
               윗세계와 아랫세계의 충돌이 마침내 멈췄다.<br />
               변이된 마녀들의 탄막을 뚫고 살아남은 빗자루 탄 소녀의 저항 끝에,<br />
               갈라진 두 하늘 사이로 고요한 벨에포크의 새벽빛이 스며든다.
             </p>
-            <p id="ui-ending-stats" class="fe-ending-stats">FINAL SCORE 0</p>
             <div id="ui-ending-reward" class="fe-reward-banner">🪙 +0 COINS</div>
-            <div class="fe-menu">
+            <div id="ui-ending-log" class="fe-result-grid"></div>
+            <div class="fe-result-actions">
               <button id="btn-ending-replay" class="fe-btn fe-btn-primary" type="button">처음부터 다시하기</button>
               <button id="btn-ending-shop" class="fe-btn fe-btn-gold" type="button">🪙 상점 &amp; 마녀 성장</button>
+              <button id="btn-ending-copy" class="fe-btn fe-btn-ghost" type="button">📋 결과 로그 복사</button>
               <button id="btn-ending-title" class="fe-btn" type="button">타이틀 화면으로 이동</button>
             </div>
           </div>

@@ -329,6 +329,15 @@ export interface GameState {
   highScore: number;
   runCoins: number;
   runBanked: boolean;
+  runPlayTime: number; // Total active run playtime in seconds
+  killsNormal: number;
+  killsElite: number;
+  killsBoss: number;
+  maxChain: number;
+  slotTriggers: number;
+  shotPickups: number;
+  gemPickups: number;
+  isNewHighScore: boolean;
   graze: number;
   chain: number;
   chainTimer: number;
