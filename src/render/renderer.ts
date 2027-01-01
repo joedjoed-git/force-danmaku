@@ -1519,7 +1519,7 @@ export class GameRenderer {
     const isCritical = !isDefeated && p.lives <= 1;
     const portraitImg = this.assets.getWitchPortrait(
       p.witchId,
-      isDefeated ? 'damaged' : isHitReact ? 'hit' : isCritical ? 'damaged' : 'healthy',
+      isDefeated ? 'defeated' : isHitReact ? 'hit' : isCritical ? 'damaged' : 'healthy',
     );
 
     const cardW = 208;
@@ -1567,55 +1567,24 @@ export class GameRenderer {
       ctx.drawImage(portraitImg, photoX + 1 + shakeX, photoY + 1 + shakeY, photoSize - 2, photoSize - 2);
       ctx.filter = 'none';
 
-      // Dramatic final-defeat heavy battle-shred overlay across lower bodice + glowing dust embers!
+      // Clean defeat atmosphere: gentle warm vignette + rising light dust motes (NO fake cracks!)
       if (isDefeated) {
-        // Warm skin-tone / shredded bodice slashes across lower chest & shoulders
-        ctx.fillStyle = 'rgba(246, 212, 192, 0.42)';
-        ctx.beginPath();
-        ctx.moveTo(photoX + 54, photoY + 124);
-        ctx.lineTo(photoX + 136, photoY + 126);
-        ctx.lineTo(photoX + 124, photoY + 178);
-        ctx.lineTo(photoX + 64, photoY + 176);
-        ctx.closePath();
-        ctx.fill();
-
-        // Jagged dark-ink battle slash tear lines & tattered fabric shreds across clothing
-        ctx.strokeStyle = 'rgba(32, 18, 16, 0.85)';
-        ctx.lineWidth = 2.2;
-        const slashes: [number, number, number, number][] = [
-          [42, 128, 86, 154],
-          [148, 122, 102, 158],
-          [60, 148, 128, 174],
-          [134, 146, 72, 184],
-          [48, 162, 92, 188],
-          [144, 160, 108, 188],
-        ];
-        for (const [x1, y1, x2, y2] of slashes) {
-          ctx.beginPath();
-          ctx.moveTo(photoX + x1, photoY + y1);
-          ctx.lineTo(photoX + (x1 + x2) * 0.5 + 4, photoY + (y1 + y2) * 0.5 - 3);
-          ctx.lineTo(photoX + x2, photoY + y2);
-          ctx.stroke();
-        }
-
-        // Dramatic crimson-sepia vignette + glowing disintegration dust drifting over portrait
         const vig = ctx.createRadialGradient(
           photoX + photoSize * 0.5,
           photoY + photoSize * 0.45,
-          36,
+          44,
           photoX + photoSize * 0.5,
           photoY + photoSize * 0.5,
-          photoSize * 0.72,
+          photoSize * 0.74,
         );
-        vig.addColorStop(0, 'rgba(156, 40, 32, 0)');
-        vig.addColorStop(1, 'rgba(92, 20, 18, 0.55)');
+        vig.addColorStop(0, 'rgba(92, 20, 18, 0)');
+        vig.addColorStop(1, 'rgba(54, 16, 14, 0.38)');
         ctx.fillStyle = vig;
         ctx.fillRect(photoX, photoY, photoSize, photoSize);
 
-        // Rising golden-white light dust motes matching the death dissolution
         const dtAnim = state.playerDeathSeq ? state.playerDeathSeq.timer : state.stageTime;
         ctx.fillStyle = 'rgba(254, 240, 138, 0.85)';
-        for (let i = 0; i < 16; i++) {
+        for (let i = 0; i < 14; i++) {
           const mx = photoX + ((i * 37 + Math.sin(dtAnim * 2 + i) * 14) % (photoSize - 12)) + 6;
           const my = photoY + (((photoSize - ((dtAnim * 38 + i * 23) % photoSize)) + photoSize) % photoSize);
           ctx.fillRect(mx, my, 2.5, 2.5);

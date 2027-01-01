@@ -4,6 +4,7 @@ export interface WitchPortraitTriplet {
   healthy: HTMLImageElement | null;
   damaged: HTMLImageElement | null;
   hit: HTMLImageElement | null;
+  defeated: HTMLImageElement | null;
 }
 
 export interface PixelAssets {
@@ -51,10 +52,10 @@ export class AssetStore {
       witch_d: null,
     },
     witchPortraits: {
-      witch_a: { healthy: null, damaged: null, hit: null },
-      witch_b: { healthy: null, damaged: null, hit: null },
-      witch_c: { healthy: null, damaged: null, hit: null },
-      witch_d: { healthy: null, damaged: null, hit: null },
+      witch_a: { healthy: null, damaged: null, hit: null, defeated: null },
+      witch_b: { healthy: null, damaged: null, hit: null, defeated: null },
+      witch_c: { healthy: null, damaged: null, hit: null, defeated: null },
+      witch_d: { healthy: null, damaged: null, hit: null, defeated: null },
     },
     bossWolfP1: null,
     bossWolfP2: null,
@@ -79,18 +80,22 @@ export class AssetStore {
     loadImage('./assets/portraits/witch_portrait_healthy.jpg', (img) => (this.assets.witchPortraits.witch_a.healthy = img));
     loadImage('./assets/portraits/witch_portrait_damaged.jpg', (img) => (this.assets.witchPortraits.witch_a.damaged = img));
     loadImage('./assets/portraits/witch_portrait_hit.jpg', (img) => (this.assets.witchPortraits.witch_a.hit = img));
+    loadImage('./assets/portraits/clara_defeated.jpg', (img) => (this.assets.witchPortraits.witch_a.defeated = img));
     // Bella (Witch B) portraits
     loadImage('./assets/portraits/bella_healthy.jpg', (img) => (this.assets.witchPortraits.witch_b.healthy = img));
     loadImage('./assets/portraits/bella_damaged.jpg', (img) => (this.assets.witchPortraits.witch_b.damaged = img));
     loadImage('./assets/portraits/bella_hit.jpg', (img) => (this.assets.witchPortraits.witch_b.hit = img));
+    loadImage('./assets/portraits/bella_defeated.jpg', (img) => (this.assets.witchPortraits.witch_b.defeated = img));
     // Luna (Witch C) portraits
     loadImage('./assets/portraits/luna_healthy.jpg', (img) => (this.assets.witchPortraits.witch_c.healthy = img));
     loadImage('./assets/portraits/luna_damaged.jpg', (img) => (this.assets.witchPortraits.witch_c.damaged = img));
     loadImage('./assets/portraits/luna_hit.jpg', (img) => (this.assets.witchPortraits.witch_c.hit = img));
+    loadImage('./assets/portraits/luna_defeated.jpg', (img) => (this.assets.witchPortraits.witch_c.defeated = img));
     // Nova (Witch D) portraits
     loadImage('./assets/portraits/nova_healthy.jpg', (img) => (this.assets.witchPortraits.witch_d.healthy = img));
     loadImage('./assets/portraits/nova_damaged.jpg', (img) => (this.assets.witchPortraits.witch_d.damaged = img));
     loadImage('./assets/portraits/nova_hit.jpg', (img) => (this.assets.witchPortraits.witch_d.hit = img));
+    loadImage('./assets/portraits/nova_defeated.jpg', (img) => (this.assets.witchPortraits.witch_d.defeated = img));
     loadImage('./assets/sprites/boss_wolf_p1.png', (img) => (this.assets.bossWolfP1 = img));
     loadImage('./assets/sprites/boss_wolf_p2.png', (img) => (this.assets.bossWolfP2 = img));
     loadImage('./assets/sprites/boss_bat_p1.png', (img) => (this.assets.bossBatP1 = img));
@@ -108,8 +113,12 @@ export class AssetStore {
     return this.assets.playerWitches[witchId] ?? this.assets.playerWitch;
   }
 
-  public getWitchPortrait(witchId: WitchId, state: 'healthy' | 'damaged' | 'hit'): HTMLImageElement | null {
+  public getWitchPortrait(
+    witchId: WitchId,
+    state: 'healthy' | 'damaged' | 'hit' | 'defeated',
+  ): HTMLImageElement | null {
     const t = this.assets.witchPortraits[witchId] ?? this.assets.witchPortraits.witch_a;
+    if (state === 'defeated') return t.defeated ?? t.damaged ?? t.healthy;
     if (state === 'hit') return t.hit ?? t.damaged ?? t.healthy;
     if (state === 'damaged') return t.damaged ?? t.healthy;
     return t.healthy;
