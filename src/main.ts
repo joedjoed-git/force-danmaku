@@ -146,12 +146,43 @@ function renderHeartRowSvg(fullHearts: number, nextPieces: number, showNextConta
   return html;
 }
 
+function renderDroneRowSvg(fullDrones: number, nextPieces: number, showNextContainer: boolean): string {
+  const fullSvg = (idx: number) => `
+    <svg class="hp-heart" viewBox="0 0 18 16" aria-label="Full Drone ${idx + 1}">
+      <polygon points="9,1 16,8 9,15 2,8" fill="#3a7d5c" stroke="#261a11" stroke-width="1.4"/>
+      <rect x="7" y="6" width="4" height="4" fill="#bbf7d0"/>
+    </svg>`;
+
+  const pieceSvg = (pieces: number) => `
+    <svg class="hp-heart" viewBox="0 0 18 16" aria-label="Drone Piece ${pieces}/3">
+      <defs>
+        <clipPath id="dr-clip-${pieces}">
+          <rect x="0" y="0" width="${pieces === 1 ? 6 : pieces === 2 ? 12 : 0}" height="16"/>
+        </clipPath>
+      </defs>
+      <polygon points="9,1 16,8 9,15 2,8" fill="#cfc1a4" stroke="#4a3322" stroke-width="1.4" stroke-dasharray="2 1"/>
+      <polygon points="9,1 16,8 9,15 2,8" fill="#3a7d5c" clip-path="url(#dr-clip-${pieces})"/>
+      <line x1="6" y1="2" x2="6" y2="14" stroke="#3b2416" stroke-width="0.9" opacity="0.55"/>
+      <line x1="12" y1="2" x2="12" y2="14" stroke="#3b2416" stroke-width="0.9" opacity="0.55"/>
+    </svg>`;
+
+  let html = '<div class="hp-hearts-row">';
+  for (let i = 0; i < fullDrones; i++) {
+    html += fullSvg(i);
+  }
+  if (showNextContainer) {
+    html += pieceSvg(nextPieces);
+  }
+  html += '</div>';
+  return html;
+}
+
 function renderShopUI(refocusSelector?: string): void {
   const lvInfo = getAccountLevelInfo(engine.meta.totalExp);
   uiShopAccountLv.textContent = `ACCOUNT LV.${lvInfo.level} (${lvInfo.currentXp}/${lvInfo.nextXp} EXP)`;
   uiShopCoins.textContent = `🪙 ${engine.meta.coins.toLocaleString()} COINS`;
 
-  // Unified Full-Screen Tile View: Account Research (5 tiles) + Witches (4 tiles) together!
+  // Unified Full-Screen Tile View: Account Research (6 tiles) + Witches (4 tiles) = 5x2 grid!
   const researchTiles = ACCOUNT_UPGRADE_DEFS.map((def) => {
     const curLv = engine.meta.accountUpgrades[def.id] ?? 0;
     const isMax = curLv >= def.maxLevel;
@@ -160,7 +191,9 @@ function renderShopUI(refocusSelector?: string): void {
     const extraVisual =
       def.id === 'maxLife'
         ? renderHeartRowSvg(2 + Math.floor(curLv / 3), curLv % 3, !isMax)
-        : '';
+        : def.id === 'droneCount'
+          ? renderDroneRowSvg(2 + Math.floor(curLv / 3), curLv % 3, !isMax)
+          : '';
     return `
       <div class="fe-shop-item">
         <div>

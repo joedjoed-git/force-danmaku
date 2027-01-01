@@ -1,6 +1,12 @@
 import { WitchId } from './types';
 
-export type AccountUpgradeId = 'maxLife' | 'attackPower' | 'slotSpeed' | 'coinGreed' | 'moveSpeed';
+export type AccountUpgradeId =
+  | 'maxLife'
+  | 'droneCount'
+  | 'attackPower'
+  | 'slotSpeed'
+  | 'coinGreed'
+  | 'moveSpeed';
 
 export interface AccountUpgradeDef {
   id: AccountUpgradeId;
@@ -46,6 +52,19 @@ export const ACCOUNT_UPGRADE_DEFS: AccountUpgradeDef[] = [
       const bonus = Math.floor(lv / 3);
       const step = lv % 3;
       return lv >= 6 ? `+${bonus} LIFE (MAX)` : `+${bonus} LIFE (단계 ${step}/3)`;
+    },
+  },
+  {
+    id: 'droneCount',
+    icon: '🛸',
+    title: '드론 편대 증설',
+    desc: '1→2→3단계 완성마다 슬롯 드론 +1기 (기본 2기)',
+    maxLevel: 6,
+    costs: [70, 125, 190, 280, 410, 580],
+    formatValue: (lv) => {
+      const total = 2 + Math.floor(lv / 3);
+      const step = lv % 3;
+      return lv >= 6 ? `${total}기 출격 (MAX)` : `${total}기 출격 (조각 ${step}/3)`;
     },
   },
   {
@@ -135,6 +154,7 @@ export function createDefaultMeta(): MetaProgress {
     totalExp: 0,
     accountUpgrades: {
       maxLife: 0,
+      droneCount: 0,
       attackPower: 0,
       slotSpeed: 0,
       coinGreed: 0,
@@ -209,6 +229,10 @@ export function getAccountLevelInfo(totalExp: number): {
 
 export function getBonusLives(maxLifeUpgradeLevel: number): number {
   return Math.floor(Math.max(0, maxLifeUpgradeLevel) / 3);
+}
+
+export function getSlotDroneCount(droneUpgradeLevel: number): number {
+  return 2 + Math.floor(Math.max(0, droneUpgradeLevel) / 3);
 }
 
 export function getWitchUpgradeCost(currentLevel: number): number {

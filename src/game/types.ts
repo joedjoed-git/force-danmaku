@@ -36,10 +36,15 @@ export interface PickupItem {
   age: number;
 }
 
+export type DroneState = 'entering' | 'orbit' | 'retreating';
+
 export interface OrbitDrone {
   angle: number;
   x: number;
   y: number;
+  vx: number;
+  vy: number;
+  state: DroneState;
   fireCooldown: number;
 }
 

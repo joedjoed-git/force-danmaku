@@ -6,6 +6,7 @@ import {
   AccountUpgradeId,
   getAccountLevelInfo,
   getBonusLives,
+  getSlotDroneCount,
   getWitchDamageMultiplier,
   getWitchStartingShot,
   getWitchUpgradeCost,
@@ -78,8 +79,8 @@ export const SLOT_SYMBOL_META: Record<
   drone: {
     icon: '🛸',
     short: 'DRONE',
-    title: '드론 소환 +1',
-    desc: '오빗 드론 영구 추가 + 2배 연사',
+    title: '드론 편대 출격',
+    desc: '지속 중 좌측에서 드론 진입·지원 후 철수',
     color: '#34d399',
     bg: 'rgba(52, 211, 153, 0.24)',
   },
@@ -1039,23 +1040,60 @@ export class GameEngine {
   private updateDrones(dt: number): void {
     const s = this.state;
     const p = s.player;
-    if (!p.alive || s.drones.length === 0) return;
+    if (s.drones.length === 0) return;
 
-    const orbitRadius = 54;
-    const orbitSpeed = 2.6;
+    const orbitRadius = 56;
+    const orbitSpeed = 2.8;
+    const remaining = [];
 
     for (const drone of s.drones) {
-      drone.angle += orbitSpeed * dt;
-      drone.x = p.x + Math.cos(drone.angle) * orbitRadius;
-      drone.y = p.y + Math.sin(drone.angle) * orbitRadius;
-      drone.fireCooldown = Math.max(0, drone.fireCooldown - dt);
+      if (drone.state === 'retreating' || !p.alive) {
+        // Swoop briskly back off the left edge of the playfield!
+        drone.vx = Math.min(drone.vx - 1100 * dt, -340);
+        drone.x += drone.vx * dt;
+        drone.y += drone.vy * dt;
+        if (Math.random() < 0.45) {
+          this.spawnSpark(drone.x + 10, drone.y, COLORS.bulletDrone, 1);
+        }
+        if (drone.x < PLAYFIELD_LEFT - 50) {
+          continue;
+        }
+        remaining.push(drone);
+        continue;
+      }
 
-      if (drone.fireCooldown <= 0) {
-        drone.fireCooldown = this.hasSlotBuff('drone') ? 0.18 : 0.36;
+      drone.angle += orbitSpeed * dt;
+      const targetX = p.x + Math.cos(drone.angle) * orbitRadius;
+      const targetY = p.y + Math.sin(drone.angle) * orbitRadius;
+
+      if (drone.state === 'entering') {
+        // Swoop in fast ("휘릭!") from outside the left edge to orbit position!
+        const dx = targetX - drone.x;
+        const dy = targetY - drone.y;
+        const dist = Math.hypot(dx, dy);
+        const step = 920 * dt;
+        if (dist <= step + 8) {
+          drone.x = targetX;
+          drone.y = targetY;
+          drone.state = 'orbit';
+        } else {
+          drone.x += (dx / dist) * step;
+          drone.y += (dy / dist) * step;
+          if (Math.random() < 0.55) {
+            this.spawnSpark(drone.x - 10, drone.y, COLORS.bulletDrone, 1);
+          }
+        }
+      } else {
+        drone.x = targetX;
+        drone.y = targetY;
+      }
+
+      drone.fireCooldown = Math.max(0, drone.fireCooldown - dt);
+      if (drone.state === 'orbit' && drone.fireCooldown <= 0) {
+        drone.fireCooldown = 0.2;
 
         // Drones fire straight along player's aim angle (no auto-tracking projectiles!)
         const targetAngle = p.aimAngle;
-
         const dmgMult =
           (this.hasSlotBuff('power') ? 1.8 : this.hasSlotBuff('seven') ? 1.6 : 1) *
           this.getMetaDamageMultiplier();
@@ -1071,7 +1109,12 @@ export class GameEngine {
           fromForce: false,
         });
       }
+
+      remaining.push(drone);
     }
+
+    s.drones = remaining;
+    p.upgrades.drones = remaining.filter((d) => d.state !== 'retreating').length;
   }
 
   private updateUpgradeSelection(input: InputState): void {
@@ -1167,6 +1210,9 @@ export class GameEngine {
           angle,
           x: p.x + Math.cos(angle) * 54,
           y: p.y + Math.sin(angle) * 54,
+          vx: 0,
+          vy: 0,
+          state: 'orbit',
           fireCooldown: 0.12 * i,
         });
       }
@@ -1904,30 +1950,36 @@ export class GameEngine {
     this.sound.upgradeSelect();
   }
 
-  private addOrbitDrone(): boolean {
+  private deploySlotDroneSquad(): number {
     const s = this.state;
     const p = s.player;
-    const maxDrones = 6;
-    if (p.upgrades.drones >= maxDrones) {
-      this.grantRunCoins(35);
-      return false;
-    }
-    // First DRONE bingo immediately grants 2 drones for strong feel; subsequent bingos add +1 (up to 6)!
-    const addCount = p.upgrades.drones === 0 ? 2 : 1;
-    p.upgrades.drones = Math.min(maxDrones, p.upgrades.drones + addCount);
-    const total = p.upgrades.drones;
-    const baseAngle = s.drones.length > 0 ? s.drones[0].angle : 0;
+    const count = getSlotDroneCount(this.meta.accountUpgrades.droneCount ?? 0);
     s.drones = [];
-    for (let i = 0; i < total; i++) {
-      const angle = baseAngle + (i * Math.PI * 2) / total;
+    for (let i = 0; i < count; i++) {
+      const angle = (i * Math.PI * 2) / count;
+      const spreadY = (i - (count - 1) * 0.5) * 72;
       s.drones.push({
         angle,
-        x: p.x + Math.cos(angle) * 54,
-        y: p.y + Math.sin(angle) * 54,
+        x: PLAYFIELD_LEFT - 45 - i * 26,
+        y: Math.max(60, Math.min(GAME_HEIGHT - 60, p.y + spreadY)),
+        vx: 0,
+        vy: 0,
+        state: 'entering',
         fireCooldown: 0.12 * i,
       });
     }
-    return true;
+    p.upgrades.drones = count;
+    return count;
+  }
+
+  private retreatSlotDroneSquad(): void {
+    const s = this.state;
+    for (let i = 0; i < s.drones.length; i++) {
+      const d = s.drones[i];
+      d.state = 'retreating';
+      d.vx = -220;
+      d.vy = (i % 2 === 0 ? -1 : 1) * (45 + (i % 3) * 28);
+    }
   }
 
   private cancelAllEnemyBullets(pointsPerBullet: number): void {
@@ -2459,11 +2511,11 @@ export class GameEngine {
             f.hp = 999;
           }
           if (uniqueBuffs.includes('drone')) {
-            const added = this.addOrbitDrone();
+            const count = this.deploySlotDroneSquad();
             this.addFloatingText(
               s.player.x,
               s.player.y - 52,
-              added ? `🛸 ORBIT DRONE +1 (${s.player.upgrades.drones}기)` : '🛸 DRONE MAX! +35🪙',
+              `🛸 DRONE SQUAD DEPLOYED! (${count}기)`,
               '#34d399',
             );
           }
@@ -2514,11 +2566,14 @@ export class GameEngine {
 
       slot.buffTimer -= dt;
       if (slot.buffTimer <= 0) {
-        // Expire timed AEGIS unlimited shield cleanly when Chrono Slot buff ends!
+        // Expire timed AEGIS unlimited shield & retreat Chrono Slot Drones cleanly when buff ends!
         if (s.force.active) {
           this.spawnBurst(s.force.x, s.force.y, COLORS.forceCore, 14, 180);
           s.force.active = false;
           s.force.hp = 0;
+        }
+        if (s.drones.length > 0) {
+          this.retreatSlotDroneSquad();
         }
         slot.buffTimer = 0;
         slot.phase = 'charging';
