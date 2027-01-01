@@ -982,11 +982,34 @@ export class GameEngine {
     const s = this.state;
     const p = s.player;
     const remaining = [];
+    const maxLife = 11.0; // Roams inside the playfield for 11s, blinks before vanishing!
+    const minX = PLAYFIELD_LEFT + 28;
+    const maxX = GAME_WIDTH - 28;
+    const minY = 36;
+    const maxY = GAME_HEIGHT - 36;
 
     for (const item of s.pickups) {
       item.age += dt;
+      if (item.age >= maxLife) continue;
+
+      // Gentle wandering drift + crisp wall bounce so items stay in play and reward active dodging/chasing!
       item.x += item.vx * dt;
-      item.y += Math.sin(item.age * 5) * 28 * dt;
+      item.y += item.vy * dt + Math.sin(item.age * 4.5) * 22 * dt;
+
+      if (item.x < minX) {
+        item.x = minX;
+        item.vx = Math.abs(item.vx);
+      } else if (item.x > maxX) {
+        item.x = maxX;
+        item.vx = -Math.abs(item.vx);
+      }
+      if (item.y < minY) {
+        item.y = minY;
+        item.vy = Math.abs(item.vy);
+      } else if (item.y > maxY) {
+        item.y = maxY;
+        item.vy = -Math.abs(item.vy);
+      }
 
       // Dynamically turn floating +SHOT items into high-score GEMs once player reaches max multishot!
       if (item.kind === 'shot' && p.upgrades.multishot >= this.balance.maxMultishot) {
@@ -999,7 +1022,7 @@ export class GameEngine {
         const dist = Math.hypot(dx, dy);
 
         // Gentle magnet pull when near player
-        const magnetRange = 150;
+        const magnetRange = 135;
         const magnetSpeed = 360;
         if (dist < magnetRange && dist > 1) {
           item.x += (dx / dist) * magnetSpeed * dt;
@@ -1009,7 +1032,7 @@ export class GameEngine {
         if (dist < 30) {
           this.sound.pickup();
           if (item.kind === 'shield') {
-            this.addSlotGauge(15);
+            this.addSlotGauge(5);
             const f = s.force;
             const wasActive = f.active;
             if (!f.active) {
@@ -1028,17 +1051,17 @@ export class GameEngine {
               '#fbbf24',
             );
           } else if (item.kind === 'gem' || p.upgrades.multishot >= this.balance.maxMultishot) {
-            // GEM gives huge +35% Chrono Slot charge + Gold Coins (30% rate) + Score!
-            this.addSlotGauge(35);
+            // GEM gives +10% Chrono Slot charge + Gold Coins (30% rate) + Score!
+            this.addSlotGauge(10);
             const greedMult = 1 + (this.meta.accountUpgrades.coinGreed ?? 0) * 0.2;
             this.grantRunCoins(12);
             const displayCoins = Math.max(1, Math.round(12 * 0.3 * greedMult));
             const bonus = this.balance.gemBonusScore;
             s.score += bonus;
             this.spawnBurst(item.x, item.y, '#fbbf24', 18, 220);
-            this.addFloatingText(p.x, p.y - 34, `GEM +${displayCoins}🪙 · SLOT +35%!`, '#fde047');
+            this.addFloatingText(p.x, p.y - 34, `GEM +${displayCoins}🪙 · SLOT +10%!`, '#fde047');
           } else {
-            this.addSlotGauge(15);
+            this.addSlotGauge(5);
             p.upgrades.multishot += 1;
             this.spawnBurst(item.x, item.y, '#38bdf8', 14, 180);
             this.addFloatingText(
@@ -1052,7 +1075,6 @@ export class GameEngine {
         }
       }
 
-      if (item.x < PLAYFIELD_LEFT - 30 || item.age > 18) continue;
       remaining.push(item);
     }
     s.pickups = remaining;
@@ -1798,7 +1820,7 @@ export class GameEngine {
     }
     e.hp -= amount;
     e.hitFlash = 0.06;
-    this.addSlotGauge(Math.min(5.0, amount * 0.16));
+    this.addSlotGauge(Math.min(1.25, amount * 0.04));
 
     if (e.hp <= 0) {
       // Boss phase transition -> enter invulnerable Transformation Sequence!
@@ -1832,25 +1854,29 @@ export class GameEngine {
       this.addSlotGauge(killSlotGain);
       this.grantRunCoins(e.role === 'normal' ? 3 : e.role === 'elite' ? 15 : 80);
 
-      // Shield is now Chrono Slot (AEGIS) ONLY! Elites drop +SHOT at lowered 22% rate, otherwise GEM (78%)!
+      // Shield is Chrono Slot (AEGIS) ONLY! Elites drop +SHOT at 11% rate, otherwise GEM (89%)!
+      // Spawned pickups bounce & roam inside the playfield for 11s so players actively chase them!
       if (e.role === 'elite' && this.balance.eliteDropsShotItem) {
         const isMax = s.player.upgrades.multishot >= this.balance.maxMultishot;
         const dropShot = !isMax && Math.random() * 100 < this.balance.shotDropChance;
+        const ang = Math.random() * Math.PI * 2;
+        const roamSpd = 85 + Math.random() * 45;
         s.pickups.push({
-          x: e.x,
-          y: e.y,
-          vx: -72,
-          vy: 0,
+          x: Math.max(PLAYFIELD_LEFT + 32, Math.min(GAME_WIDTH - 32, e.x)),
+          y: Math.max(40, Math.min(GAME_HEIGHT - 40, e.y)),
+          vx: Math.cos(ang) * roamSpd,
+          vy: Math.sin(ang) * roamSpd,
           kind: dropShot ? 'shot' : 'gem',
           age: 0,
         });
-      } else if (e.role === 'normal' && Math.random() < 0.14) {
-        // Normal enemies occasionally drop a GEM to fuel Chrono Slot & Coins!
+      } else if (e.role === 'normal' && Math.random() < 0.12) {
+        const ang = Math.random() * Math.PI * 2;
+        const roamSpd = 75 + Math.random() * 45;
         s.pickups.push({
-          x: e.x,
-          y: e.y,
-          vx: -68,
-          vy: 0,
+          x: Math.max(PLAYFIELD_LEFT + 32, Math.min(GAME_WIDTH - 32, e.x)),
+          y: Math.max(40, Math.min(GAME_HEIGHT - 40, e.y)),
+          vx: Math.cos(ang) * roamSpd,
+          vy: Math.sin(ang) * roamSpd,
           kind: 'gem',
           age: 0,
         });

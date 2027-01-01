@@ -554,6 +554,10 @@ export class GameRenderer {
   private drawPickups(state: GameState): void {
     const ctx = this.ctx;
     for (const item of state.pickups) {
+      // Urgent blink warning during final 2.8 seconds before disappearing (11.0s lifetime)!
+      if (item.age > 8.2 && Math.floor(item.age * 14) % 2 === 0) {
+        continue;
+      }
       const pulse = 1 + Math.sin(item.age * 10) * 0.12;
       ctx.save();
       ctx.translate(Math.round(item.x), Math.round(item.y));
