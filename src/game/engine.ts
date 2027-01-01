@@ -5,6 +5,7 @@ import {
   ACCOUNT_UPGRADE_DEFS,
   AccountUpgradeId,
   getAccountLevelInfo,
+  getBonusLives,
   getWitchDamageMultiplier,
   getWitchStartingShot,
   getWitchUpgradeCost,
@@ -385,7 +386,8 @@ export class GameEngine {
 
     // Apply persistent Account Upgrades & Witch Level bonuses!
     const witchLv = this.meta.witchLevels[chosenWitch] ?? 1;
-    this.state.player.lives = PLAYER_CONFIG.startingLives + (this.meta.accountUpgrades.maxLife ?? 0);
+    this.state.player.lives =
+      PLAYER_CONFIG.startingLives + getBonusLives(this.meta.accountUpgrades.maxLife ?? 0);
     this.state.player.upgrades.multishot = Math.min(
       this.balance.maxMultishot,
       getWitchStartingShot(witchLv),

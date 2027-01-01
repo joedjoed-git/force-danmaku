@@ -39,10 +39,14 @@ export const ACCOUNT_UPGRADE_DEFS: AccountUpgradeDef[] = [
     id: 'maxLife',
     icon: '❤️',
     title: '최대 생명력',
-    desc: '출격 시 기본 라이프 +1 증가',
-    maxLevel: 3,
-    costs: [150, 350, 700],
-    formatValue: (lv) => `+${lv} LIFE`,
+    desc: '1→2→3단계 완성마다 시작 라이프 +1 (3Lv·6Lv)',
+    maxLevel: 6,
+    costs: [60, 110, 170, 260, 380, 540],
+    formatValue: (lv) => {
+      const bonus = Math.floor(lv / 3);
+      const step = lv % 3;
+      return lv >= 6 ? `+${bonus} LIFE (MAX)` : `+${bonus} LIFE (단계 ${step}/3)`;
+    },
   },
   {
     id: 'attackPower',
@@ -201,6 +205,10 @@ export function getAccountLevelInfo(totalExp: number): {
     remaining -= needed;
     level += 1;
   }
+}
+
+export function getBonusLives(maxLifeUpgradeLevel: number): number {
+  return Math.floor(Math.max(0, maxLifeUpgradeLevel) / 3);
 }
 
 export function getWitchUpgradeCost(currentLevel: number): number {

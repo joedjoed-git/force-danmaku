@@ -16,7 +16,7 @@ export const PLAYER_CONFIG = {
   fireInterval: 0.068, // Rapid arcade fire
   maxMultishot: 20, // Maximum player projectile count (raised to 20)
   invulnDuration: 2.4,
-  startingLives: 3,
+  startingLives: 2,
   marginX: 28,
   marginY: 28,
 } as const;
