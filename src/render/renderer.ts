@@ -1300,10 +1300,31 @@ export class GameRenderer {
     const lifeHitFlash = state.playerHitFlash > 0;
     if (lifeHitFlash) {
       ctx.fillStyle = `rgba(244, 63, 94, ${0.35 * state.playerHitFlash})`;
-      ctx.fillRect(GAME_WIDTH - 190, 32, 174, 22);
+      ctx.fillRect(GAME_WIDTH - 190, 32, 174, 24);
     }
-    ctx.fillStyle = lifeHitFlash && Math.floor(state.playerHitFlash * 16) % 2 === 0 ? '#ffffff' : '#f43f5e';
-    ctx.fillText(`LIFE  ${'◆ '.repeat(Math.max(0, p.lives)).trim() || '—'}`, GAME_WIDTH - 22, 48);
+    // Draw crisp pixel Hearts for current HP in top-right HUD!
+    const liveHearts = Math.max(0, p.lives);
+    const heartGap = 20;
+    const heartStartX = GAME_WIDTH - 22 - Math.max(1, liveHearts) * heartGap;
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText('HP', heartStartX - 8, 48);
+    for (let i = 0; i < liveHearts; i++) {
+      const hx = heartStartX + i * heartGap + 9;
+      const hy = 43;
+      const flashWhite = lifeHitFlash && Math.floor(state.playerHitFlash * 16) % 2 === 0;
+      ctx.fillStyle = flashWhite ? '#ffffff' : '#e11d48';
+      ctx.beginPath();
+      ctx.moveTo(hx, hy + 6);
+      ctx.bezierCurveTo(hx - 8, hy + 1, hx - 8, hy - 6, hx - 3.5, hy - 6);
+      ctx.bezierCurveTo(hx - 1, hy - 6, hx, hy - 3.5, hx, hy - 3);
+      ctx.bezierCurveTo(hx, hy - 3.5, hx + 1, hy - 6, hx + 3.5, hy - 6);
+      ctx.bezierCurveTo(hx + 8, hy - 6, hx + 8, hy + 1, hx, hy + 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
 
     if (state.force.active) {
       ctx.fillStyle = '#38bdf8';
@@ -1543,7 +1564,8 @@ export class GameRenderer {
       ctx.beginPath();
       ctx.rect(photoX + 1, photoY + 1, photoSize - 2, photoSize - 2);
       ctx.clip();
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(portraitImg, photoX + 1 + shakeX, photoY + 1 + shakeY, photoSize - 2, photoSize - 2);
       ctx.restore();
     }

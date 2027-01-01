@@ -54,9 +54,9 @@ export class AssetStore {
 
   constructor() {
     loadImage('./assets/sprites/player_witch.png', (img) => (this.assets.playerWitch = img));
-    loadImage('./assets/portraits/witch_portrait_healthy.png', (img) => (this.assets.witchPortraitHealthy = img));
-    loadImage('./assets/portraits/witch_portrait_damaged.png', (img) => (this.assets.witchPortraitDamaged = img));
-    loadImage('./assets/portraits/witch_portrait_hit.png', (img) => (this.assets.witchPortraitHit = img));
+    loadImage('./assets/portraits/witch_portrait_healthy.jpg', (img) => (this.assets.witchPortraitHealthy = img));
+    loadImage('./assets/portraits/witch_portrait_damaged.jpg', (img) => (this.assets.witchPortraitDamaged = img));
+    loadImage('./assets/portraits/witch_portrait_hit.jpg', (img) => (this.assets.witchPortraitHit = img));
     loadImage('./assets/sprites/boss_wolf_p1.png', (img) => (this.assets.bossWolfP1 = img));
     loadImage('./assets/sprites/boss_wolf_p2.png', (img) => (this.assets.bossWolfP2 = img));
     loadImage('./assets/sprites/boss_bat_p1.png', (img) => (this.assets.bossBatP1 = img));

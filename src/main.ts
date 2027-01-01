@@ -115,6 +115,37 @@ function renderWitchSelectGrid(): void {
   });
 }
 
+function renderHeartRowSvg(fullHearts: number, nextPieces: number, showNextContainer: boolean): string {
+  const fullSvg = (idx: number) => `
+    <svg class="hp-heart hp-heart-full" viewBox="0 0 18 16" aria-label="Full Heart ${idx + 1}">
+      <path d="M5 1h3v2h2V1h3v1h2v2h1v4h-1v2h-2v2h-2v2H9v1H7v-1H5v-2H3v-2H2V8H1V4h1V2h2V1z" fill="#b82e24" stroke="#2b1a12" stroke-width="1.4"/>
+      <rect x="4" y="4" width="2" height="2" fill="#fca5a5"/>
+    </svg>`;
+
+  const pieceSvg = (pieces: number) => `
+    <svg class="hp-heart hp-heart-piece" viewBox="0 0 18 16" aria-label="Heart Piece ${pieces}/3">
+      <defs>
+        <clipPath id="hp-clip-${pieces}">
+          <rect x="0" y="0" width="${pieces === 1 ? 6 : pieces === 2 ? 12 : 0}" height="16"/>
+        </clipPath>
+      </defs>
+      <path d="M5 1h3v2h2V1h3v1h2v2h1v4h-1v2h-2v2h-2v2H9v1H7v-1H5v-2H3v-2H2V8H1V4h1V2h2V1z" fill="#cfc1a4" stroke="#4a3322" stroke-width="1.4" stroke-dasharray="2 1"/>
+      <path d="M5 1h3v2h2V1h3v1h2v2h1v4h-1v2h-2v2h-2v2H9v1H7v-1H5v-2H3v-2H2V8H1V4h1V2h2V1z" fill="#c9382b" clip-path="url(#hp-clip-${pieces})"/>
+      <line x1="6" y1="2" x2="6" y2="14" stroke="#3b2416" stroke-width="0.9" opacity="0.55"/>
+      <line x1="12" y1="2" x2="12" y2="14" stroke="#3b2416" stroke-width="0.9" opacity="0.55"/>
+    </svg>`;
+
+  let html = '<div class="hp-hearts-row">';
+  for (let i = 0; i < fullHearts; i++) {
+    html += fullSvg(i);
+  }
+  if (showNextContainer) {
+    html += pieceSvg(nextPieces);
+  }
+  html += '</div>';
+  return html;
+}
+
 function renderShopUI(refocusSelector?: string): void {
   const lvInfo = getAccountLevelInfo(engine.meta.totalExp);
   uiShopAccountLv.textContent = `ACCOUNT LV.${lvInfo.level} (${lvInfo.currentXp}/${lvInfo.nextXp} EXP)`;
@@ -126,6 +157,10 @@ function renderShopUI(refocusSelector?: string): void {
     const isMax = curLv >= def.maxLevel;
     const cost = isMax ? 0 : def.costs[curLv] ?? 99999;
     const canBuy = !isMax && engine.meta.coins >= cost;
+    const extraVisual =
+      def.id === 'maxLife'
+        ? renderHeartRowSvg(2 + Math.floor(curLv / 3), curLv % 3, !isMax)
+        : '';
     return `
       <div class="fe-shop-item">
         <div>
@@ -134,6 +169,7 @@ function renderShopUI(refocusSelector?: string): void {
             <span class="fe-shop-item-title">${def.icon} ${def.title}</span>
             <span class="fe-shop-item-lv">Lv.${curLv}/${def.maxLevel}</span>
           </div>
+          ${extraVisual}
           <div class="fe-shop-item-desc">${def.desc}<br /><strong style="color:#fde047">현재: ${def.formatValue(curLv)}</strong></div>
         </div>
         <button class="fe-shop-buy-btn" data-buy-account="${def.id}" ${canBuy ? '' : 'disabled'} type="button">
