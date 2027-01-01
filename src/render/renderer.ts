@@ -1592,14 +1592,24 @@ export class GameRenderer {
 
       slot.activeBuffs.slice(0, 2).forEach((sym, idx) => {
         const meta = SLOT_SYMBOL_META[sym];
-        const yOff = cardY + 46 + idx * 34;
-        ctx.font = '800 13.5px "Segoe UI", sans-serif';
+        const yOff = cardY + 42 + idx * 30;
+        ctx.font = '800 13px "Segoe UI", sans-serif';
         ctx.fillStyle = meta.color;
         ctx.fillText(`${meta.icon} ${meta.title}`, cxMid, yOff);
-        ctx.font = '500 10.5px "Segoe UI", sans-serif';
+        ctx.font = '500 10px "Segoe UI", sans-serif';
         ctx.fillStyle = '#cbd5e1';
-        ctx.fillText(meta.desc, cxMid, yOff + 16);
+        ctx.fillText(meta.desc, cxMid, yOff + 14);
       });
+
+      if (slot.pendingBombStrikes > 0) {
+        ctx.font = '800 10.5px ui-monospace, SFMono-Regular, Consolas, monospace';
+        ctx.fillStyle = '#fb7185';
+        ctx.fillText(
+          `💣 NEXT STRIKE IN ${Math.max(0, slot.nextBombStrikeTimer).toFixed(1)}s (${slot.pendingBombStrikes}회 남음)`,
+          cxMid,
+          cardY + cardH - 6,
+        );
+      }
     } else if (isSpinning) {
       ctx.font = '800 13px "Segoe UI", sans-serif';
       ctx.fillStyle = '#fdba74';

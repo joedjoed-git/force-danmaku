@@ -45,8 +45,8 @@ export const SLOT_SYMBOL_META: Record<
   bomb: {
     icon: '💣',
     short: 'BOMB',
-    title: '대폭발 폭탄!!',
-    desc: '화면 탄막 소거 + 전체 폭격',
+    title: '크로노 폭격',
+    desc: '탄막 소거 + 강타 (2줄↑ 3초 연타)',
     color: '#fb7185',
     bg: 'rgba(244, 63, 94, 0.28)',
   },
@@ -118,6 +118,9 @@ function createInitialSlotState(): SlotMachineState {
     buffTimer: 0,
     buffDuration: 12,
     bingoFlash: 0,
+    pendingBombStrikes: 0,
+    nextBombStrikeTimer: 0,
+    totalBombStrikes: 0,
   };
 }
 
@@ -1208,9 +1211,10 @@ export class GameEngine {
     }
     this.addFloatingText(PLAYFIELD_LEFT + PLAYFIELD_WIDTH * 0.5, GAME_HEIGHT * 0.34, label, '#fda4af');
 
-    // Heavy blast damage to all enemies on screen
+    // High-damage blast strike (heavy hit without auto-instakilling bosses/elites!)
+    const blastDamage = 180 * this.getMetaDamageMultiplier();
     for (const e of s.enemies) {
-      this.damageEnemy(e, 320);
+      this.damageEnemy(e, blastDamage);
     }
 
     this.addShake(0.55, 16);
@@ -2351,6 +2355,9 @@ export class GameEngine {
       slot.lockedCols = [false, false, false];
       slot.bingoLines = [];
       slot.activeBuffs = [];
+      slot.pendingBombStrikes = 0;
+      slot.nextBombStrikeTimer = 0;
+      slot.totalBombStrikes = 0;
       slot.targetGrid = generateSlotTargetGrid();
       this.addFloatingText(s.player.x, s.player.y - 44, 'CHRONO SLOT SPIN!!', '#fde047');
     }
@@ -2424,20 +2431,33 @@ export class GameEngine {
 
         if (uniqueBuffs.length > 0) {
           slot.activeBuffs = uniqueBuffs;
-          const isBombOnly = uniqueBuffs.length === 1 && uniqueBuffs[0] === 'bomb';
-          slot.buffDuration = isBombOnly ? 2.6 : 12 + Math.max(0, lines.length - 1) * 3;
+          const isSeven = uniqueBuffs.includes('seven');
+          const hasBomb = uniqueBuffs.includes('bomb');
+          const isBombOnly = uniqueBuffs.length === 1 && hasBomb;
+          const totalStrikes = hasBomb || isSeven ? Math.max(1, lines.length) : 0;
+          const minBombDuration = totalStrikes > 0 ? (totalStrikes - 1) * 3.0 + 2.6 : 0;
+
+          slot.buffDuration = isBombOnly
+            ? minBombDuration
+            : Math.max(minBombDuration, 12 + Math.max(0, lines.length - 1) * 3);
           slot.buffTimer = slot.buffDuration;
           slot.phase = 'active';
           slot.bingoFlash = 1.0;
+          slot.totalBombStrikes = totalStrikes;
+          slot.pendingBombStrikes = Math.max(0, totalStrikes - 1);
+          slot.nextBombStrikeTimer = slot.pendingBombStrikes > 0 ? 3.0 : 0;
 
-          const isSeven = uniqueBuffs.includes('seven');
-          const hasBomb = uniqueBuffs.includes('bomb');
           this.sound.slotBingo(lines.length, isSeven);
           this.spawnBurst(s.player.x, s.player.y, isSeven ? '#e879f9' : '#fde047', 26, 260);
 
-          // Instant activation effects: BOMB detonates ("빠방!!"), AEGIS refills shield, DRONE adds permanent Orbit Drone, 777 grants +1 SHOT & Jackpot Bomb!
-          if (hasBomb || isSeven) {
-            this.triggerSlotBomb(isSeven ? '★ 777 JACKPOT BOMB!! 빠방!! ★' : '💣 BINGO BOMB!! 빠방!!');
+          // Strike 1 fires immediately; for 2+ line Bingo, follow-up strikes fire every 3.0s!
+          if (totalStrikes > 0) {
+            const strikeTag = totalStrikes > 1 ? ` [1/${totalStrikes}]` : '';
+            this.triggerSlotBomb(
+              isSeven
+                ? `★ 777 JACKPOT STRIKE${strikeTag}!! 빠방!! ★`
+                : `💣 BINGO STRIKE${strikeTag}!! 빠방!!`,
+            );
           }
           if (uniqueBuffs.includes('aegis')) {
             const f = s.force;
@@ -2483,6 +2503,24 @@ export class GameEngine {
         }
       }
     } else if (slot.phase === 'active') {
+      // Handle delayed multi-line Bingo Bomb follow-up strikes (every 3.0s)!
+      if (slot.pendingBombStrikes > 0 && s.player.alive && !s.playerDeathSeq) {
+        slot.nextBombStrikeTimer -= dt;
+        if (slot.nextBombStrikeTimer <= 0) {
+          slot.pendingBombStrikes -= 1;
+          const strikeIdx = slot.totalBombStrikes - slot.pendingBombStrikes;
+          const isSeven = slot.activeBuffs.includes('seven');
+          this.triggerSlotBomb(
+            isSeven
+              ? `★ 777 FOLLOW-UP STRIKE [${strikeIdx}/${slot.totalBombStrikes}]!! ★`
+              : `💣 BINGO STRIKE [${strikeIdx}/${slot.totalBombStrikes}]!! 빠방!!`,
+          );
+          if (slot.pendingBombStrikes > 0) {
+            slot.nextBombStrikeTimer = 3.0;
+          }
+        }
+      }
+
       slot.buffTimer -= dt;
       if (slot.buffTimer <= 0) {
         slot.buffTimer = 0;
@@ -2490,6 +2528,9 @@ export class GameEngine {
         slot.gauge = 0;
         slot.bingoLines = [];
         slot.activeBuffs = [];
+        slot.pendingBombStrikes = 0;
+        slot.nextBombStrikeTimer = 0;
+        slot.totalBombStrikes = 0;
         this.sound.slotExpire();
         this.addFloatingText(s.player.x, s.player.y - 36, 'CHRONO SLOT READY — RECHARGE!', '#94a3b8');
       }

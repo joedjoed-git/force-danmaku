@@ -307,6 +307,9 @@ export interface SlotMachineState {
   buffTimer: number;
   buffDuration: number;
   bingoFlash: number;
+  pendingBombStrikes: number;
+  nextBombStrikeTimer: number;
+  totalBombStrikes: number;
 }
 
 export interface GameState {
