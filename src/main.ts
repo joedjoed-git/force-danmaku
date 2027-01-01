@@ -246,8 +246,8 @@ function renderShopDetailPanel(): void {
           <canvas id="shop-preview-canvas" class="fe-detail-preview-canvas" width="380" height="136"></canvas>
         </div>
       </div>
-      <button id="btn-shop-detail-action" class="fe-detail-action-btn" ${canAfford ? '' : 'disabled'} type="button">
-        ${!unlocked ? `🔓 🪙 ${cost.toLocaleString()} COINS로 마녀 해금` : isMax ? 'MAX LEVEL 달성' : `🪙 ${cost.toLocaleString()} COINS로 Lv.${curLv + 1} 강화`}
+      <button id="btn-shop-detail-action" class="fe-detail-action-btn" data-skip-nav="true" ${canAfford ? '' : 'disabled'} type="button">
+        ${!unlocked ? `🔓 🪙 ${cost.toLocaleString()} COINS로 마녀 해금 [SPACE / A]` : isMax ? 'MAX LEVEL 달성' : `🪙 ${cost.toLocaleString()} COINS로 Lv.${curLv + 1} 강화 [SPACE / A]`}
       </button>
     `;
 
@@ -289,8 +289,8 @@ function renderShopDetailPanel(): void {
           <span>${isMax ? '최대 강화 단계에 도달했습니다.' : `다음 단계 (Lv.${curLv + 1}): ${def.formatValue(curLv + 1)}`}</span>
         </div>
       </div>
-      <button id="btn-shop-detail-action" class="fe-detail-action-btn" ${canBuy ? '' : 'disabled'} type="button">
-        ${isMax ? 'MAX LEVEL 달성' : `🪙 ${cost.toLocaleString()} COINS로 연구 강화`}
+      <button id="btn-shop-detail-action" class="fe-detail-action-btn" data-skip-nav="true" ${canBuy ? '' : 'disabled'} type="button">
+        ${isMax ? 'MAX LEVEL 달성' : `🪙 ${cost.toLocaleString()} COINS로 연구 강화 [SPACE / A]`}
       </button>
     `;
 
@@ -504,8 +504,13 @@ function syncMetaTitleBar(): void {
 }
 
 function openShop(): void {
-  renderShopUI();
   activeSubScreen = 'shop';
+  const sel =
+    selectedShopItem.kind === 'witch'
+      ? `[data-tile-witch="${selectedShopItem.id}"]`
+      : `[data-tile-account="${selectedShopItem.id}"]`;
+  renderShopUI(sel);
+  currentOverlayKey = 'shop';
 }
 
 function openWitchSelect(stageNumber: number): void {
@@ -777,8 +782,31 @@ function getActiveOverlayKey(): string | null {
 
 function getFocusableItems(overlay: HTMLElement): HTMLElement[] {
   return Array.from(
-    overlay.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])'),
+    overlay.querySelectorAll<HTMLElement>(
+      'button:not([disabled]):not([data-skip-nav]), input:not([disabled])',
+    ),
   ).filter((el) => el.offsetParent !== null);
+}
+
+function syncShopSelectionFromFocus(el: HTMLElement | null): void {
+  if (!el || activeSubScreen !== 'shop') return;
+  const witchId = el.dataset.tileWitch as WitchId | undefined;
+  const accId = el.dataset.tileAccount as AccountUpgradeId | undefined;
+  let changed = false;
+
+  if (witchId && (selectedShopItem.kind !== 'witch' || selectedShopItem.id !== witchId)) {
+    selectedShopItem = { kind: 'witch', id: witchId };
+    changed = true;
+  } else if (accId && (selectedShopItem.kind !== 'account' || selectedShopItem.id !== accId)) {
+    selectedShopItem = { kind: 'account', id: accId };
+    changed = true;
+  }
+
+  if (changed) {
+    feShopGrid.querySelectorAll('.fe-tile-btn.selected').forEach((node) => node.classList.remove('selected'));
+    el.classList.add('selected');
+    renderShopDetailPanel();
+  }
 }
 
 function setUIFocus(el: HTMLElement | null): void {
@@ -791,6 +819,7 @@ function setUIFocus(el: HTMLElement | null): void {
     focusedEl.classList.add('ui-focused');
     focusedEl.closest('.fe-opt-row')?.classList.add('ui-focused-row');
     focusedEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    syncShopSelectionFromFocus(focusedEl);
   }
 }
 
@@ -883,6 +912,19 @@ function moveUIFocus(overlay: HTMLElement, dir: 'up' | 'down' | 'left' | 'right'
 
 function activateFocusedUI(): void {
   if (!focusedEl) return;
+
+  // In Shop Tile View: pressing Space / Facebutton Down on a focused tile immediately buys/unlocks it!
+  if (
+    activeSubScreen === 'shop' &&
+    (focusedEl.dataset.tileWitch || focusedEl.dataset.tileAccount)
+  ) {
+    const actionBtn = document.getElementById('btn-shop-detail-action') as HTMLButtonElement | null;
+    if (actionBtn && !actionBtn.disabled) {
+      actionBtn.click();
+    }
+    return;
+  }
+
   if (focusedEl instanceof HTMLInputElement && focusedEl.type === 'checkbox') {
     focusedEl.checked = !focusedEl.checked;
     focusedEl.dispatchEvent(new Event('change', { bubbles: true }));
