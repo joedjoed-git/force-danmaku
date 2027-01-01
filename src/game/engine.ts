@@ -674,16 +674,16 @@ export class GameEngine {
       let count = Math.max(1, ev.count);
       if (def.role !== 'boss') {
         const scale = this.balance.enemySpawnCountScale;
-        if (count === 1 && def.role === 'normal' && scale > 1) {
-          // For single-enemy normal spawns, add +1 on 25% of waves so overall volume rises by 1.25x
-          count = s.stageEventIndex % 4 === 0 ? 2 : 1;
+        if (def.role === 'elite') {
+          count = Math.max(1, Math.round(count * Math.max(1, scale * 0.8)));
         } else {
           count = Math.max(1, Math.round(count * scale));
         }
       }
       for (let i = 0; i < count; i++) {
-        const sx = ev.spawnX + i * ev.spacingX;
-        const sy = Math.max(50, Math.min(GAME_HEIGHT - 50, ev.spawnY + i * ev.spacingY));
+        const sx = ev.spawnX + i * Math.max(38, ev.spacingX);
+        const autoSpreadY = ev.spacingY !== 0 ? i * ev.spacingY : (i - (count - 1) * 0.5) * 58;
+        const sy = Math.max(54, Math.min(GAME_HEIGHT - 54, ev.spawnY + autoSpreadY));
         s.enemies.push(
           createEnemyFromDef(s.nextEnemyId++, def, sx, sy, s.stageNumber, ev.patternSlots, this.balance),
         );
