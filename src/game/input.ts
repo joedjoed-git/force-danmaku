@@ -42,6 +42,7 @@ export class InputManager {
   private prevGpPause = false;
   private prevGpSelect = false;
   private prevGpBack = false;
+  private prevGpFold = false;
   private prevGpForce = false;
 
   // Menu navigation repeat timers (unified across WASD, Arrows, D-pad, Left Stick)
@@ -290,6 +291,7 @@ export class InputManager {
     let gpPauseJustPressed = false;
     let gpSelectJustPressed = false;
     let gpBackJustPressed = false;
+    let gpFoldJustPressed = false;
     let gpForceJustPressed = false;
 
     if (gp) {
@@ -355,6 +357,11 @@ export class InputManager {
       gpBackJustPressed = gpBackNow && !this.prevGpBack;
       this.prevGpBack = gpBackNow;
 
+      // Facebutton Top (button 3: Xbox Y / PS Triangle) -> Toggle Left Sidebar Fold Info!
+      const gpFoldNow = Boolean(gp.buttons[3]?.pressed);
+      gpFoldJustPressed = gpFoldNow && !this.prevGpFold;
+      this.prevGpFold = gpFoldNow;
+
       // Left Bumper / Right Bumper (button 4 or 5) -> Optional Shield Launch/Recall
       const gpForceNow = Boolean(gp.buttons[4]?.pressed || gp.buttons[5]?.pressed);
       gpForceJustPressed = gpForceNow && !this.prevGpForce;
@@ -363,6 +370,7 @@ export class InputManager {
       this.prevGpPause = false;
       this.prevGpSelect = false;
       this.prevGpBack = false;
+      this.prevGpFold = false;
       this.prevGpForce = false;
     }
 
@@ -446,6 +454,7 @@ export class InputManager {
       uiNavRight,
       uiSelectJustPressed,
       uiBackJustPressed,
+      foldToggleJustPressed: jp(['KeyG']) || gpFoldJustPressed,
       isTouchMode: this.isTouchMode,
       touchMoveDx: this.touchMoveDx,
       touchMoveDy: this.touchMoveDy,

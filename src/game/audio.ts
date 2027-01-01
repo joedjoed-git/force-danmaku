@@ -169,10 +169,21 @@ export class SoundEngine {
   }
 
   public slotStop(colIndex: number): void {
-    // Satisfying mechanical reel lock-in clack + chime
-    const base = 440 + colIndex * 145;
-    this.tone(base, base * 1.15, 0.11, 'square', 0.075);
-    this.tone(base * 2, base * 2.05, 0.09, 'sine', 0.05);
+    // Classic "띡, 띡, 짠!!" reel lock cadence!
+    if (colIndex === 0) {
+      // 1st reel: crisp mechanical "띡!"
+      this.tone(520, 420, 0.065, 'square', 0.09);
+      this.tone(1040, 880, 0.045, 'triangle', 0.06);
+    } else if (colIndex === 1) {
+      // 2nd reel: higher tense "띡!"
+      this.tone(660, 560, 0.07, 'square', 0.1);
+      this.tone(1320, 1100, 0.05, 'triangle', 0.07);
+    } else {
+      // 3rd reel: bright brassy "짠!!" lock-in chord
+      this.tone(783.99, 783.99, 0.24, 'triangle', 0.13);
+      this.tone(1046.5, 1052, 0.28, 'triangle', 0.12);
+      this.tone(1567.98, 1580, 0.22, 'sine', 0.08);
+    }
   }
 
   public slotBingo(lineCount: number, isSeven = false): void {

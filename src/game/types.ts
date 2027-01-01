@@ -75,6 +75,7 @@ export interface InputState {
   uiNavRight: boolean;
   uiSelectJustPressed: boolean;
   uiBackJustPressed: boolean;
+  foldToggleJustPressed: boolean;
   isTouchMode: boolean;
   touchMoveDx: number;
   touchMoveDy: number;
@@ -307,6 +308,7 @@ export interface SlotMachineState {
   spinDuration: number;
   tickTimer: number;
   lockedCols: [boolean, boolean, boolean];
+  colLockElapsed: [number, number, number]; // Seconds since each column locked (for spring bounce!)
   bingoLines: SlotBingoLine[];
   activeBuffs: SlotSymbolId[];
   buffTimer: number;

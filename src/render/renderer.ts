@@ -10,7 +10,7 @@ import {
   SIDEBAR_WIDTH,
   toRomanNumeral,
 } from '../game/constants';
-import { getWitchBGrowth, SLOT_SYMBOL_META } from '../game/engine';
+import { SLOT_SYMBOL_META, SLOT_SYMBOLS } from '../game/engine';
 import { Enemy, EnemyBullet, GameState } from '../game/types';
 import { AssetStore } from './assets';
 
@@ -1339,32 +1339,7 @@ export class GameRenderer {
     ctx.fillStyle = '#fde047';
     ctx.fillText(`🪙 +${Math.floor(state.runCoins).toLocaleString()} COINS`, GAME_WIDTH - 22, 92);
 
-    // Bottom-left of Playfield: Selected Witch character + live growth status badge
-    ctx.textAlign = 'left';
-    const modeX = hudLeft;
-    const modeY = GAME_HEIGHT - 24;
-    let witchLabel = `A 마녀 (클라라) · 부채꼴 ${p.upgrades.multishot}발`;
-    let witchAccent = '#fbbf24';
-    if (p.witchId === 'witch_b') {
-      const g = getWitchBGrowth(p.upgrades.multishot);
-      witchLabel = `B 마녀 (벨라) · 직선 ${g.straight}발 + 유도레이저 ${g.lasers}줄기`;
-      witchAccent = '#38bdf8';
-    } else if (p.witchId === 'witch_c') {
-      witchLabel = `C 마녀 (루나) · 쌍둥이 파동탄 Lv.${p.upgrades.multishot}`;
-      witchAccent = '#c084fc';
-    } else if (p.witchId === 'witch_d') {
-      witchLabel = `D 마녀 (노바) · 관통 마력포 Lv.${p.upgrades.multishot}`;
-      witchAccent = '#fb7185';
-    }
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.fillRect(modeX, modeY - 18, 336, 24);
-    ctx.strokeStyle = witchAccent;
-    ctx.strokeRect(modeX, modeY - 18, 336, 24);
-    ctx.font = '700 12px ui-monospace, SFMono-Regular, Consolas, monospace';
-    ctx.fillStyle = witchAccent;
-    ctx.fillText(witchLabel, modeX + 10, modeY - 2);
-
-    // Fixed Left Sidebar: 3x3 ARCANA REEL Core Meta Console!
+    // Fixed Left Sidebar: 3x3 CHRONO SLOT Core Meta Console (Witch info moved to Left Fold Panel!)
     this.drawSlotMachineHUD(state);
 
     // Boss HP Bar at top center of Playfield
@@ -1432,28 +1407,28 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // In-Game Chrono Slot Bingo Notification Toast (Vintage Torn-Paper Stamp Note!)
-    if (state.slotNotifyTimer > 0) {
-      const nt = state.slotNotifyTimer;
-      const alpha = nt < 0.45 ? nt / 0.45 : nt > 2.65 ? Math.max(0, (3.0 - nt) / 0.35) : 1;
-      const slideY = nt > 2.65 ? (1 - alpha) * -18 : 0;
-      const toastW = 468;
-      const toastH = 74;
+    // Persistent In-Game Chrono Slot Active Banner (stays visible for the ENTIRE active buff duration!)
+    if (state.slot.phase === 'active' && state.slot.activeBuffs.length > 0) {
+      const slot = state.slot;
+      const elapsed = Math.max(0, slot.buffDuration - slot.buffTimer);
+      const enterAlpha = Math.min(1, elapsed / 0.25);
+      const exitAlpha = Math.min(1, slot.buffTimer / 0.4);
+      const alpha = Math.min(enterAlpha, exitAlpha);
+      const slideY = (1 - enterAlpha) * -16;
+      const toastW = 472;
+      const toastH = 78;
       const toastX = playCenterX - toastW * 0.5;
-      const toastY = 58 + slideY;
+      const toastY = 56 + slideY;
 
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-      // Paper shadow
       ctx.fillStyle = 'rgba(20, 12, 8, 0.45)';
       ctx.fillRect(toastX + 4, toastY + 4, toastW, toastH);
-      // Warm aged parchment card
       ctx.fillStyle = '#ede3cc';
       ctx.fillRect(toastX, toastY, toastW, toastH);
       ctx.strokeStyle = '#3b2416';
       ctx.lineWidth = 2.5;
       ctx.strokeRect(toastX, toastY, toastW, toastH);
-      // Rust-red & olive stamp side strips
       ctx.fillStyle = '#9c3226';
       ctx.fillRect(toastX, toastY, 6, toastH);
       ctx.fillRect(toastX + toastW - 6, toastY, 6, toastH);
@@ -1461,15 +1436,30 @@ export class GameRenderer {
       ctx.textAlign = 'center';
       ctx.font = '800 11px ui-monospace, SFMono-Regular, Consolas, monospace';
       ctx.fillStyle = '#9c3226';
-      ctx.fillText(state.slotNotifyBadge, playCenterX, toastY + 19);
+      const strikeSuffix =
+        slot.pendingBombStrikes > 0
+          ? `  |  💣 다음 폭격 ${Math.max(0, slot.nextBombStrikeTimer).toFixed(1)}s`
+          : '';
+      ctx.fillText(
+        `${state.slotNotifyBadge}  ${slot.buffTimer.toFixed(1)}s${strikeSuffix}`,
+        playCenterX,
+        toastY + 18,
+      );
 
-      ctx.font = '900 18px "Segoe UI", sans-serif';
+      ctx.font = '900 17.5px "Segoe UI", sans-serif';
       ctx.fillStyle = '#241810';
-      ctx.fillText(state.slotNotifyTitle, playCenterX, toastY + 44);
+      ctx.fillText(state.slotNotifyTitle, playCenterX, toastY + 41);
 
-      ctx.font = '700 11.5px "Segoe UI", sans-serif';
+      ctx.font = '700 11px "Segoe UI", sans-serif';
       ctx.fillStyle = '#5c4632';
-      ctx.fillText(state.slotNotifyDesc, playCenterX, toastY + 63);
+      ctx.fillText(state.slotNotifyDesc, playCenterX, toastY + 59);
+
+      // Live duration progress bar along bottom edge of active banner
+      const ratio = Math.max(0, slot.buffTimer / Math.max(0.01, slot.buffDuration));
+      ctx.fillStyle = '#3b2416';
+      ctx.fillRect(toastX + 10, toastY + toastH - 9, toastW - 20, 5);
+      ctx.fillStyle = '#d99a26';
+      ctx.fillRect(toastX + 11, toastY + toastH - 8, (toastW - 22) * ratio, 3);
       ctx.restore();
     }
 
@@ -1623,10 +1613,12 @@ export class GameRenderer {
       ctx.fillText(`CHARGE  ${Math.floor(slot.gauge)}%`, cxMid, pillY + 17);
     }
 
-    // Enlarged Crisp 3x3 Stamp Grid (66x62 pixel-bordered parchment tiles!)
+    // Enlarged Crisp 3x3 Real Mechanical Vertical-Scrolling Reel Grid!
+    // Left Col (0): Scrolls UP (-1), Center Col (1): Scrolls DOWN (+1), Right Col (2): Scrolls UP (-1)!
     const cellW = 66;
     const cellH = 62;
     const gap = 6;
+    const stepH = cellH + gap;
     const gridW = cellW * 3 + gap * 2;
     const gridH = cellH * 3 + gap * 2;
     const gridX = Math.round(cxMid - gridW * 0.5);
@@ -1639,52 +1631,113 @@ export class GameRenderer {
       }
     }
 
-    const cellCenters: { x: number; y: number }[] = [];
+    const cellCenters: { x: number; y: number }[] = new Array(9);
     for (let row = 0; row < 3; row++) {
       for (let col = 0; col < 3; col++) {
-        const idx = row * 3 + col;
-        const x = gridX + col * (cellW + gap);
-        const y = gridY + row * (cellH + gap);
-        cellCenters.push({ x: x + cellW * 0.5, y: y + cellH * 0.5 });
-
-        const sym = slot.grid[idx];
-        const meta = SLOT_SYMBOL_META[sym];
-        const colSpinning = isSpinning && !slot.lockedCols[col];
-        const isWinCell = winningCells.has(idx);
-
-        // Tile shadow
-        ctx.fillStyle = 'rgba(42, 28, 18, 0.22)';
-        ctx.fillRect(x + 2, y + 2, cellW, cellH);
-
-        // Vintage ivory stamp tile
-        ctx.fillStyle = isWinCell
-          ? '#fff3c4'
-          : colSpinning
-            ? '#e7d7b8'
-            : '#f5eedc';
-        ctx.fillRect(x, y, cellW, cellH);
-
-        ctx.strokeStyle = isWinCell
-          ? '#b86e14'
-          : colSpinning
-            ? '#9c3226'
-            : '#59422e';
-        ctx.lineWidth = isWinCell ? 2.5 : 1.5;
-        ctx.strokeRect(x, y, cellW, cellH);
-
-        const spinOffsetY = colSpinning ? Math.sin(slot.spinTimer * 52 + col * 2.1) * 6 : 0;
-        ctx.textAlign = 'center';
-        ctx.fillStyle = sym === 'seven' ? '#a82820' : '#2b1d13';
-        ctx.font =
-          sym === 'seven'
-            ? '900 28px Georgia, "Times New Roman", serif'
-            : '700 24px "Segoe UI Emoji", "Segoe UI", sans-serif';
-        ctx.fillText(meta.icon, x + cellW * 0.5, y + 35 + spinOffsetY);
-
-        ctx.font = '800 10px ui-monospace, SFMono-Regular, Consolas, monospace';
-        ctx.fillStyle = isWinCell ? '#8f3a10' : '#574230';
-        ctx.fillText(meta.short, x + cellW * 0.5, y + 53);
+        cellCenters[row * 3 + col] = {
+          x: gridX + col * (cellW + gap) + cellW * 0.5,
+          y: gridY + row * stepH + cellH * 0.5,
+        };
       }
+    }
+
+    // Draw each column inside its own clipped vertical reel window!
+    for (let col = 0; col < 3; col++) {
+      const colX = gridX + col * (cellW + gap);
+      const scrollDir = col === 1 ? 1 : -1; // Col 0 = UP (-1), Col 1 = DOWN (+1), Col 2 = UP (-1)
+      const colSpinning = isSpinning && !slot.lockedCols[col];
+
+      ctx.save();
+      // Subtle recessed mechanical slot reel track
+      ctx.fillStyle = '#c8b896';
+      ctx.fillRect(colX - 1, gridY - 1, cellW + 2, gridH + 2);
+      ctx.beginPath();
+      ctx.rect(colX - 1, gridY - 1, cellW + 2, gridH + 2);
+      ctx.clip();
+
+      if (colSpinning) {
+        // True continuous vertical reel strip scroll!
+        const reelSpeed = 940 + col * 75;
+        const distPx = slot.spinTimer * reelSpeed;
+        const baseStep = Math.floor(distPx / stepH);
+        const fracPx = distPx % stepH;
+        const symCount = SLOT_SYMBOLS.length;
+
+        for (let slotIdx = -1; slotIdx <= 3; slotIdx++) {
+          const y = gridY + slotIdx * stepH + scrollDir * fracPx;
+          const symIdx = (((slotIdx - scrollDir * baseStep + col * 2) % symCount) + symCount) % symCount;
+          const sym = SLOT_SYMBOLS[symIdx];
+          const meta = SLOT_SYMBOL_META[sym];
+
+          ctx.fillStyle = '#ede1c7';
+          ctx.fillRect(colX, y, cellW, cellH);
+          ctx.strokeStyle = '#9c3226';
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(colX, y, cellW, cellH);
+
+          ctx.textAlign = 'center';
+          ctx.fillStyle = sym === 'seven' ? '#a82820' : '#2b1d13';
+          ctx.font =
+            sym === 'seven'
+              ? '900 28px Georgia, "Times New Roman", serif'
+              : '700 24px "Segoe UI Emoji", "Segoe UI", sans-serif';
+          ctx.fillText(meta.icon, colX + cellW * 0.5, y + 35);
+
+          ctx.font = '800 10px ui-monospace, SFMono-Regular, Consolas, monospace';
+          ctx.fillStyle = '#574230';
+          ctx.fillText(meta.short, colX + cellW * 0.5, y + 53);
+        }
+      } else {
+        // Locked column with crisp damped mechanical spring bounce ("띡! 띡! 짠!!")
+        const lockEl = slot.colLockElapsed[col] ?? 1;
+        const bounceY =
+          lockEl < 0.34 ? Math.sin(lockEl * 38) * Math.exp(-lockEl * 13) * 11 * scrollDir : 0;
+
+        for (let row = 0; row < 3; row++) {
+          const idx = row * 3 + col;
+          const y = gridY + row * stepH + bounceY;
+          const sym = slot.grid[idx];
+          const meta = SLOT_SYMBOL_META[sym];
+          const isWinCell = winningCells.has(idx);
+
+          ctx.fillStyle = 'rgba(42, 28, 18, 0.2)';
+          ctx.fillRect(colX + 2, y + 2, cellW, cellH);
+
+          ctx.fillStyle = isWinCell ? '#fff3c4' : '#f5eedc';
+          ctx.fillRect(colX, y, cellW, cellH);
+
+          ctx.strokeStyle = isWinCell ? '#b86e14' : '#59422e';
+          ctx.lineWidth = isWinCell ? 2.5 : 1.5;
+          ctx.strokeRect(colX, y, cellW, cellH);
+
+          ctx.textAlign = 'center';
+          ctx.fillStyle = sym === 'seven' ? '#a82820' : '#2b1d13';
+          ctx.font =
+            sym === 'seven'
+              ? '900 28px Georgia, "Times New Roman", serif'
+              : '700 24px "Segoe UI Emoji", "Segoe UI", sans-serif';
+          ctx.fillText(meta.icon, colX + cellW * 0.5, y + 35);
+
+          ctx.font = '800 10px ui-monospace, SFMono-Regular, Consolas, monospace';
+          ctx.fillStyle = isWinCell ? '#8f3a10' : '#574230';
+          ctx.fillText(meta.short, colX + cellW * 0.5, y + 53);
+        }
+      }
+
+      // Subtle top & bottom cylindrical shadow inside reel window for real slot machine depth!
+      const topShadow = ctx.createLinearGradient(0, gridY, 0, gridY + 14);
+      topShadow.addColorStop(0, 'rgba(36, 22, 13, 0.35)');
+      topShadow.addColorStop(1, 'rgba(36, 22, 13, 0)');
+      ctx.fillStyle = topShadow;
+      ctx.fillRect(colX, gridY, cellW, 14);
+
+      const botShadow = ctx.createLinearGradient(0, gridY + gridH - 14, 0, gridY + gridH);
+      botShadow.addColorStop(0, 'rgba(36, 22, 13, 0)');
+      botShadow.addColorStop(1, 'rgba(36, 22, 13, 0.35)');
+      ctx.fillStyle = botShadow;
+      ctx.fillRect(colX, gridY + gridH - 14, cellW, 14);
+
+      ctx.restore();
     }
 
     // Vintage Red-Gold Ink Bingo Lines across winning 3-in-a-row stamps!

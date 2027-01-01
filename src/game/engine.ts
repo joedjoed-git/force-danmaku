@@ -125,6 +125,7 @@ function createInitialSlotState(): SlotMachineState {
     spinDuration: 1.75,
     tickTimer: 0,
     lockedCols: [true, true, true],
+    colLockElapsed: [1, 1, 1],
     bingoLines: [],
     activeBuffs: [],
     buffTimer: 0,
@@ -2400,9 +2401,10 @@ export class GameEngine {
       // Trigger 3x3 Arcana Reel Spin!
       slot.phase = 'spinning';
       slot.spinTimer = 0;
-      slot.spinDuration = 1.75;
+      slot.spinDuration = 1.9;
       slot.tickTimer = 0;
       slot.lockedCols = [false, false, false];
+      slot.colLockElapsed = [0, 0, 0];
       slot.bingoLines = [];
       slot.activeBuffs = [];
       slot.pendingBombStrikes = 0;
@@ -2432,11 +2434,19 @@ export class GameEngine {
       slot.spinTimer += dt;
       slot.tickTimer -= dt;
 
-      // Lock columns 0 -> 1 -> 2 sequentially for classic 777 slot tension!
-      const lockTimes = [0.7, 1.15, 1.6];
+      // Advance lock bounce timers for already-locked reels
+      for (let col = 0; col < 3; col++) {
+        if (slot.lockedCols[col]) {
+          slot.colLockElapsed[col] += dt;
+        }
+      }
+
+      // Lock columns 0 -> 1 -> 2 sequentially ("띡! 띡! 짠!!")
+      const lockTimes = [0.72, 1.24, 1.76];
       for (let col = 0; col < 3; col++) {
         if (!slot.lockedCols[col] && slot.spinTimer >= lockTimes[col]) {
           slot.lockedCols[col] = true;
+          slot.colLockElapsed[col] = 0;
           for (let row = 0; row < 3; row++) {
             const idx = row * 3 + col;
             slot.grid[idx] = slot.targetGrid[idx];
@@ -2543,9 +2553,10 @@ export class GameEngine {
           const descs = uniqueBuffs.map((b) => SLOT_SYMBOL_META[b].desc).join(' · ');
           const badge =
             lines.length >= 2
-              ? `★★ ${lines.length}-LINE BINGO! (${slot.buffDuration.toFixed(0)}s) ★★`
-              : `★ CHRONO SLOT BINGO! (${slot.buffDuration.toFixed(0)}s) ★`;
-          s.slotNotifyTimer = 3.0;
+              ? `★★ ${lines.length}-LINE BINGO! ★★`
+              : `★ CHRONO SLOT BINGO! ★`;
+          // Keep notification alive for the ENTIRE active buff duration!
+          s.slotNotifyTimer = slot.buffDuration;
           s.slotNotifyBadge = badge;
           s.slotNotifyTitle = titles;
           s.slotNotifyDesc = descs;
@@ -2556,6 +2567,9 @@ export class GameEngine {
         }
       }
     } else if (slot.phase === 'active') {
+      for (let col = 0; col < 3; col++) {
+        slot.colLockElapsed[col] += dt;
+      }
       // Handle delayed multi-line Bingo Bomb follow-up strikes (every 3.0s)!
       if (slot.pendingBombStrikes > 0 && s.player.alive && !s.playerDeathSeq) {
         slot.nextBombStrikeTimer -= dt;

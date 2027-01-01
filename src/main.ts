@@ -13,7 +13,7 @@ import {
 import { getStageHpMultiplier } from './game/stage';
 import { InputState, WitchId } from './game/types';
 import { FIXED_DT, toRomanNumeral } from './game/constants';
-import { GameEngine, SLOT_SYMBOL_META, SLOT_SYMBOLS } from './game/engine';
+import { GameEngine, getWitchBGrowth, SLOT_SYMBOL_META, SLOT_SYMBOLS } from './game/engine';
 import { InputManager } from './game/input';
 import { GameRenderer } from './render/renderer';
 
@@ -50,6 +50,7 @@ const uiEndingReward = document.getElementById('ui-ending-reward')!;
 const btnInGameMenu = document.getElementById('btn-ingame-menu')!;
 const slotFoldWrap = document.getElementById('slot-fold-wrap')!;
 const slotFoldPanel = document.getElementById('slot-fold-panel')!;
+const slotFoldWitch = document.getElementById('slot-fold-witch')!;
 const slotFoldList = document.getElementById('slot-fold-list')!;
 const btnSlotFold = document.getElementById('btn-slot-fold')!;
 
@@ -67,11 +68,15 @@ slotFoldList.innerHTML = SLOT_SYMBOLS.map((sym) => {
   `;
 }).join('');
 
-btnSlotFold.addEventListener('click', (e) => {
-  e.stopPropagation();
+function toggleSlotFold(): void {
   slotFoldOpen = !slotFoldOpen;
   slotFoldPanel.classList.toggle('hidden', !slotFoldOpen);
-  btnSlotFold.textContent = slotFoldOpen ? '▼ 능력 설명 접기' : '▲ 능력 설명 펼치기';
+  btnSlotFold.textContent = slotFoldOpen ? '▼ 정보 접기 [G / Y]' : '▲ 정보 펼치기 [G / Y]';
+}
+
+btnSlotFold.addEventListener('click', (e) => {
+  e.stopPropagation();
+  toggleSlotFold();
   btnSlotFold.blur();
 });
 
@@ -717,6 +722,28 @@ function syncFrontEndUI(): void {
   btnInGameMenu.classList.toggle('hidden', mode !== 'playing');
   slotFoldWrap.classList.toggle('hidden', mode !== 'playing');
 
+  if (mode === 'playing' && slotFoldOpen) {
+    const p = s.player;
+    const wDef = WITCH_META_DEFS.find((w) => w.id === p.witchId) ?? WITCH_META_DEFS[0];
+    let weaponLine = `부채꼴 ${p.upgrades.multishot}/${engine.balance.maxMultishot}발`;
+    if (p.witchId === 'witch_b') {
+      const g = getWitchBGrowth(p.upgrades.multishot);
+      weaponLine = `직선 ${g.straight}발 + 유도레이저 ${g.lasers}줄기`;
+    } else if (p.witchId === 'witch_c') {
+      weaponLine = `쌍둥이 파동탄 Lv.${p.upgrades.multishot}`;
+    } else if (p.witchId === 'witch_d') {
+      weaponLine = `관통 마력포 Lv.${p.upgrades.multishot}`;
+    }
+    const wLv = engine.meta.witchLevels[p.witchId] ?? 1;
+    slotFoldWitch.innerHTML = `
+      <span class="slot-fold-icon" style="color:#8f2d22">✦</span>
+      <div class="slot-fold-text">
+        <span class="slot-fold-name">${wDef.name} (Lv.${wLv})</span>
+        <span class="slot-fold-desc">${weaponLine}</span>
+      </div>
+    `;
+  }
+
   if (mode === 'title') {
     syncMetaTitleBar();
   }
@@ -766,6 +793,9 @@ function frame(now: number): void {
       if (gamepadBadge) {
         gamepadBadge.classList.toggle('connected', polled.gamepadConnected);
         gamepadBadge.textContent = polled.gamepadConnected ? '🎮 GAMEPAD ON' : '🎮 GAMEPAD';
+      }
+      if (polled.foldToggleJustPressed && engine.state.mode === 'playing') {
+        toggleSlotFold();
       }
       if (polled.pauseJustPressed && activeSubScreen !== 'none') {
         activeSubScreen = 'none';
