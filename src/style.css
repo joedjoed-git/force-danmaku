@@ -1983,3 +1983,16 @@ body {
   box-shadow: 4px 4px 0 rgba(18, 10, 6, 0.65);
   pointer-events: none;
 }
+
+/* Responsive Overflow Safeguards for Narrow / Short Viewports */
+.fe-card {
+  max-height: 92%;
+  overflow-y: auto;
+}
+
+.reset-toast {
+  white-space: nowrap;
+  max-width: 94%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
