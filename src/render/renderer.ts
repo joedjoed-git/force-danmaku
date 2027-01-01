@@ -1,5 +1,5 @@
 import { COLORS, FORCE_CONFIG, GAME_HEIGHT, GAME_WIDTH, getUpgradeCardRects, PLAYER_CONFIG } from '../game/constants';
-import { getWitchBGrowth } from '../game/engine';
+import { getWitchBGrowth, SLOT_SYMBOL_META } from '../game/engine';
 import { Enemy, EnemyBullet, GameState } from '../game/types';
 import { AssetStore } from './assets';
 
@@ -128,6 +128,20 @@ export class GameRenderer {
     const jitterX = isHitRecoiling ? (Math.random() - 0.5) * 9 : 0;
     const jitterY = isHitRecoiling ? (Math.random() - 0.5) * 9 : 0;
     ctx.translate(p.x + jitterX, p.y + jitterY);
+
+    // Subtle glowing aura around player while a 3x3 777 Slot Bingo buff is active!
+    if (state.slot.phase === 'active' && state.slot.activeBuffs.length > 0) {
+      const primaryMeta = SLOT_SYMBOL_META[state.slot.activeBuffs[0]];
+      const auraPulse = 1 + Math.sin(state.stageTime * 12) * 0.1;
+      ctx.save();
+      ctx.strokeStyle = primaryMeta.color;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 38 * auraPulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Invulnerability / Hit recoil barrier ring so player always perceives hit & recovery clearly
     if (isInvuln || isHitRecoiling) {
@@ -1292,6 +1306,9 @@ export class GameRenderer {
     ctx.fillStyle = witchAccent;
     ctx.fillText(witchLabel, modeX + 10, modeY - 2);
 
+    // Bottom-right: 3x3 777 Slot Bingo HUD Widget
+    this.drawSlotMachineHUD(state);
+
     // Boss HP Bar at top center
     const boss = state.enemies.find((e) => e.role === 'boss');
     if (boss) {
@@ -1329,6 +1346,196 @@ export class GameRenderer {
       ctx.font = '800 44px ui-monospace, SFMono-Regular, Consolas, monospace';
       ctx.fillStyle = `rgba(255, 228, 230, ${0.7 + pulse * 0.3})`;
       ctx.fillText('WARNING // AEGIS-01 APPROACHING', GAME_WIDTH / 2, GAME_HEIGHT / 2 + 14);
+    }
+
+    ctx.restore();
+  }
+
+  private drawSlotMachineHUD(state: GameState): void {
+    const ctx = this.ctx;
+    const slot = state.slot;
+
+    const cellW = 40;
+    const cellH = 34;
+    const gap = 4;
+    const padX = 10;
+    const gridW = cellW * 3 + gap * 2;
+    const gridH = cellH * 3 + gap * 2;
+    const panelW = gridW + padX * 2;
+    const panelH = gridH + 62;
+    const panelX = GAME_WIDTH - 22 - panelW;
+    const panelY = GAME_HEIGHT - 18 - panelH;
+
+    ctx.save();
+
+    // Panel container
+    const isSpinning = slot.phase === 'spinning';
+    const isActive = slot.phase === 'active';
+    const borderGlow = isActive
+      ? '#fde047'
+      : isSpinning
+        ? '#fb923c'
+        : 'rgba(56, 189, 248, 0.45)';
+
+    ctx.fillStyle = 'rgba(10, 15, 30, 0.88)';
+    ctx.fillRect(panelX, panelY, panelW, panelH);
+
+    // Bingo flash highlight
+    if (slot.bingoFlash > 0) {
+      ctx.fillStyle = `rgba(253, 224, 71, ${0.28 * slot.bingoFlash})`;
+      ctx.fillRect(panelX, panelY, panelW, panelH);
+    }
+
+    ctx.strokeStyle = borderGlow;
+    ctx.lineWidth = isActive || isSpinning ? 2 : 1.2;
+    ctx.strokeRect(panelX, panelY, panelW, panelH);
+
+    // Header label
+    ctx.textAlign = 'left';
+    ctx.font = '800 11px ui-monospace, SFMono-Regular, Consolas, monospace';
+    if (isSpinning) {
+      ctx.fillStyle = '#fb923c';
+      ctx.fillText('777 SLOT // SPIN!', panelX + padX, panelY + 16);
+    } else if (isActive) {
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(
+        `★ BINGO x${slot.bingoLines.length} · ${slot.buffTimer.toFixed(1)}s`,
+        panelX + padX,
+        panelY + 16,
+      );
+    } else {
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText(`777 SLOT · ${Math.floor(slot.gauge)}%`, panelX + padX, panelY + 16);
+    }
+
+    // Collect winning cell indices for highlight
+    const winningCells = new Set<number>();
+    if (isActive) {
+      for (const line of slot.bingoLines) {
+        for (const c of line.cells) winningCells.add(c);
+      }
+    }
+
+    // 3x3 Slot Grid
+    const gridX = panelX + padX;
+    const gridY = panelY + 24;
+    const cellCenters: { x: number; y: number }[] = [];
+
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        const idx = row * 3 + col;
+        const cx = gridX + col * (cellW + gap);
+        const cy = gridY + row * (cellH + gap);
+        cellCenters.push({ x: cx + cellW * 0.5, y: cy + cellH * 0.5 });
+
+        const sym = slot.grid[idx];
+        const meta = SLOT_SYMBOL_META[sym];
+        const colSpinning = isSpinning && !slot.lockedCols[col];
+        const isWinCell = winningCells.has(idx);
+
+        // Cell background
+        ctx.fillStyle = isWinCell
+          ? meta.bg
+          : colSpinning
+            ? 'rgba(30, 41, 59, 0.92)'
+            : 'rgba(15, 23, 42, 0.92)';
+        ctx.fillRect(cx, cy, cellW, cellH);
+
+        ctx.strokeStyle = isWinCell
+          ? '#fde047'
+          : colSpinning
+            ? 'rgba(251, 146, 60, 0.7)'
+            : 'rgba(100, 116, 139, 0.4)';
+        ctx.lineWidth = isWinCell ? 2 : 1;
+        ctx.strokeRect(cx, cy, cellW, cellH);
+
+        // Symbol icon (with vertical spin jitter while reel is rolling)
+        const spinOffsetY = colSpinning ? Math.sin(slot.spinTimer * 48 + col * 2) * 3.5 : 0;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = meta.color;
+        ctx.font = sym === 'seven'
+          ? '900 18px ui-monospace, SFMono-Regular, Consolas, monospace'
+          : '700 15px "Segoe UI Emoji", "Segoe UI", sans-serif';
+        ctx.fillText(meta.icon, cx + cellW * 0.5, cy + 20 + spinOffsetY);
+
+        // Tiny crisp label under symbol
+        ctx.font = '700 7.5px ui-monospace, SFMono-Regular, Consolas, monospace';
+        ctx.fillStyle = isWinCell ? '#ffffff' : '#94a3b8';
+        ctx.fillText(meta.short, cx + cellW * 0.5, cy + 31);
+      }
+    }
+
+    // Glowing Bingo Lines across winning 3-in-a-row cells!
+    if (isActive && slot.bingoLines.length > 0) {
+      const pulse = 0.7 + 0.3 * Math.sin(state.stageTime * 12);
+      for (const line of slot.bingoLines) {
+        const p0 = cellCenters[line.cells[0]];
+        const p2 = cellCenters[line.cells[2]];
+        const meta = SLOT_SYMBOL_META[line.symbol];
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = meta.color;
+        ctx.globalAlpha = 0.45 * pulse;
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.globalAlpha = 0.9 * pulse;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Bottom Progress Bar (Charge Gauge 0..100% OR Active Buff Duration Countdown)
+    const barX = panelX + padX;
+    const barY = gridY + gridH + 8;
+    const barW = gridW;
+    const barH = 8;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
+    ctx.fillRect(barX, barY, barW, barH);
+
+    if (isActive) {
+      const ratio = Math.max(0, slot.buffTimer / Math.max(0.01, slot.buffDuration));
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(barX + 1, barY + 1, (barW - 2) * ratio, barH - 2);
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.75)';
+      ctx.strokeRect(barX, barY, barW, barH);
+
+      // Active buff Korean title(s)
+      const label = slot.activeBuffs.map((b) => SLOT_SYMBOL_META[b].title).join(' + ');
+      ctx.textAlign = 'center';
+      ctx.font = '700 10.5px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText(label, panelX + panelW * 0.5, barY + 21);
+    } else if (isSpinning) {
+      const ratio = Math.min(1, slot.spinTimer / Math.max(0.01, slot.spinDuration));
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(barX + 1, barY + 1, (barW - 2) * ratio, barH - 2);
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.75)';
+      ctx.strokeRect(barX, barY, barW, barH);
+
+      ctx.textAlign = 'center';
+      ctx.font = '700 10.5px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#fdba74';
+      ctx.fillText('띠리리리링~ 빙고 추첨 중!', panelX + panelW * 0.5, barY + 21);
+    } else {
+      const ratio = Math.max(0, Math.min(1, slot.gauge / 100));
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(barX + 1, barY + 1, (barW - 2) * ratio, barH - 2);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.strokeRect(barX, barY, barW, barH);
+
+      ctx.textAlign = 'center';
+      ctx.font = '600 10px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText('공격·아이템으로 충전', panelX + panelW * 0.5, barY + 21);
     }
 
     ctx.restore();

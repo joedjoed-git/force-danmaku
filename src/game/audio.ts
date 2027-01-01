@@ -160,4 +160,37 @@ export class SoundEngine {
     setTimeout(() => this.tone(420, 210, 0.65, 'sawtooth', 0.13), 480);
     setTimeout(() => this.tone(180, 90, 0.45, 'triangle', 0.12), 750);
   }
+
+  public slotTick(step: number): void {
+    // Crisp 777 reel spin "띠리리리링~" rising arpeggio ticks
+    const scale = [587.33, 659.25, 783.99, 880, 1046.5, 1174.66];
+    const freq = scale[step % scale.length];
+    this.tone(freq, freq * 1.04, 0.045, 'triangle', 0.065);
+  }
+
+  public slotStop(colIndex: number): void {
+    // Satisfying mechanical reel lock-in clack + chime
+    const base = 440 + colIndex * 145;
+    this.tone(base, base * 1.15, 0.11, 'square', 0.075);
+    this.tone(base * 2, base * 2.05, 0.09, 'sine', 0.05);
+  }
+
+  public slotBingo(lineCount: number, isSeven = false): void {
+    // Celebratory 777 Bingo fanfare!
+    const notes = isSeven
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568]
+      : lineCount >= 2
+        ? [587.33, 739.99, 880, 1174.66, 1479.98]
+        : [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((n, idx) => {
+      setTimeout(() => {
+        this.tone(n, n * 1.02, 0.22, 'triangle', 0.11);
+        this.tone(n * 1.5, n * 1.52, 0.16, 'sine', 0.05);
+      }, idx * 75);
+    });
+  }
+
+  public slotExpire(): void {
+    this.tone(620, 340, 0.2, 'sine', 0.06);
+  }
 }

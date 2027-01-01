@@ -37,6 +37,8 @@ const optVolume = document.getElementById('opt-volume') as HTMLInputElement;
 const optVolumeVal = document.getElementById('opt-volume-val')!;
 const optMute = document.getElementById('opt-mute') as HTMLInputElement;
 const optShake = document.getElementById('opt-shake') as HTMLInputElement;
+const optStickAim = document.getElementById('opt-stick-aim') as HTMLInputElement;
+const optStickAimVal = document.getElementById('opt-stick-aim-val')!;
 
 type SubScreen = 'none' | 'stages' | 'witch' | 'options';
 let activeSubScreen: SubScreen = 'none';
@@ -137,6 +139,9 @@ function syncOptionsInputs(): void {
   optVolumeVal.textContent = `${engine.settings.volume}%`;
   optMute.checked = engine.settings.muted;
   optShake.checked = engine.settings.screenShake;
+  optStickAim.value = String(engine.settings.stickAimSpeed);
+  optStickAimVal.textContent = `${engine.settings.stickAimSpeed}%`;
+  input.setStickAimSpeed(engine.settings.stickAimSpeed);
 }
 
 syncOptionsInputs();
@@ -228,6 +233,13 @@ optMute.addEventListener('change', () => {
 
 optShake.addEventListener('change', () => {
   engine.updateSettings({ screenShake: optShake.checked });
+});
+
+optStickAim.addEventListener('input', () => {
+  const v = Number(optStickAim.value) || 50;
+  optStickAimVal.textContent = `${v}%`;
+  engine.updateSettings({ stickAimSpeed: v });
+  input.setStickAimSpeed(v);
 });
 
 document.getElementById('btn-options-close')?.addEventListener('click', () => {

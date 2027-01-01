@@ -4,6 +4,7 @@ export interface GameSettings {
   volume: number; // 0..100
   muted: boolean;
   screenShake: boolean;
+  stickAimSpeed: number; // 10..100 (default 50)
 }
 
 export type UpgradeId = 'bomb' | 'multishot' | 'drone';
@@ -281,6 +282,31 @@ export interface PlayerDeathSeq {
   dust: PlayerDeathDust[];
 }
 
+export type SlotSymbolId = 'rapid' | 'power' | 'aegis' | 'greed' | 'seven';
+
+export type SlotPhase = 'charging' | 'spinning' | 'active';
+
+export interface SlotBingoLine {
+  cells: [number, number, number]; // indices 0..8 in row-major 3x3 grid
+  symbol: SlotSymbolId;
+}
+
+export interface SlotMachineState {
+  phase: SlotPhase;
+  gauge: number; // 0..100 during 'charging'
+  grid: SlotSymbolId[]; // length 9 (row-major 3x3: 0..2 top, 3..5 mid, 6..8 bot)
+  targetGrid: SlotSymbolId[]; // final result for the current spin
+  spinTimer: number;
+  spinDuration: number;
+  tickTimer: number;
+  lockedCols: [boolean, boolean, boolean];
+  bingoLines: SlotBingoLine[];
+  activeBuffs: SlotSymbolId[];
+  buffTimer: number;
+  buffDuration: number;
+  bingoFlash: number;
+}
+
 export interface GameState {
   mode: GameMode;
   stageNumber: number;
@@ -299,6 +325,7 @@ export interface GameState {
   bossSpawned: boolean;
   bossDeathSeq: BossDeathSeq | null;
   playerDeathSeq: PlayerDeathSeq | null;
+  slot: SlotMachineState;
   eliteDropToggle: boolean;
   stageEventIndex: number;
   nextEnemyId: number;

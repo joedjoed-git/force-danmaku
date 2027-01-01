@@ -37,9 +37,10 @@ export class InputManager {
   private mouseY = GAME_HEIGHT * 0.5;
   private mouseMoved = false;
 
-  // Gamepad state (edge detection & right-stick aim persistence)
+  // Gamepad state (edge detection & smooth right-stick aim persistence)
   private gamepadAimMode = false;
   private gamepadAimAngle = 0;
+  private stickAimSpeed = 50; // 10..100 configurable from settings
   private prevGpBomb = false;
   private prevGpPause = false;
   private prevGpSelect = false;
@@ -84,6 +85,10 @@ export class InputManager {
     if (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
       this.enableTouchMode();
     }
+  }
+
+  public setStickAimSpeed(speed: number): void {
+    this.stickAimSpeed = Math.max(10, Math.min(100, speed));
   }
 
   private enableTouchMode(): void {
@@ -314,11 +319,29 @@ export class InputManager {
         }
       }
 
-      // Right Thumbstick (axes 2, 3) -> Aim Direction
+      // Right Thumbstick (axes 2, 3) -> Smoothly interpolated Aim Direction
       const rs = applyRadialDeadzone(gp.axes[2] ?? 0, gp.axes[3] ?? 0, STICK_AIM_DEADZONE);
       if (rs.mag > 0) {
+        const targetAngle = Math.atan2(rs.y, rs.x);
         this.gamepadAimMode = true;
-        this.gamepadAimAngle = Math.atan2(rs.y, rs.x);
+
+        // Shortest signed angular delta (-PI .. +PI)
+        let diff = targetAngle - this.gamepadAimAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+
+        // Quadratic tilt curve: gentle micro-aim on slight tilt, smooth sweep on full tilt
+        const curvedMag = 0.25 + 0.75 * (rs.mag * rs.mag);
+        const speedNorm = Math.max(0.1, Math.min(1, this.stickAimSpeed / 100));
+        const maxStep = (2.2 + speedNorm * 11.8) * curvedMag * dt;
+        const smoothFactor = 1 - Math.exp(-(4.5 + speedNorm * 9.5) * curvedMag * dt);
+        const desiredStep = diff * smoothFactor;
+        const clampedStep =
+          Math.abs(desiredStep) > maxStep ? Math.sign(desiredStep) * maxStep : desiredStep;
+
+        this.gamepadAimAngle += clampedStep;
+        while (this.gamepadAimAngle > Math.PI) this.gamepadAimAngle -= Math.PI * 2;
+        while (this.gamepadAimAngle < -Math.PI) this.gamepadAimAngle += Math.PI * 2;
       }
 
       // D-pad (buttons 12..15) -> UI Focus (also works for movement if desired? Keep D-pad for UI Focus!)
